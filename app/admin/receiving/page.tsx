@@ -1108,7 +1108,7 @@ export default function ReceivingPage() {
                       type="text"
                       inputMode="decimal"
                       value={row.listPrice ? Number(row.listPrice).toLocaleString("ja-JP", { maximumFractionDigits: 2 }) : ""}
-                      onChange={(e) => updateRow(i, { listPrice: e.target.value.replace(/[^d.]/g, "") })}
+                      onChange={(e) => updateRow(i, { listPrice: e.target.value.replace(/[^0-9.]/g, "") })}
                       placeholder={existing?.price ? `マスタ ${Number(existing.price).toLocaleString("ja-JP")}` : "¥"}
                       className="w-full px-1 py-0.5 border border-gray-200 rounded text-right text-[12px]"
                       title="定価。入れると、商品マスタの定価も、この値に更新されます（空欄のときは、マスタの定価は変わりません）"
