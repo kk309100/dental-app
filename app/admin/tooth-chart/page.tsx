@@ -18,6 +18,7 @@ import Link from "next/link"
 import { supabase, fetchAll as fetchAllRows } from "@/lib/supabase"
 import { fmtYen } from "@/lib/invoice"
 import { bulkUpsertClinicPrices } from "@/lib/pricing"
+import { poolFromOrders } from "@/lib/po-pool"
 
 type Clinic = { id: string; name: string; corporate_name?: string | null; clinic_code?: string | null }
 type Product = { id: string; name: string; product_code: string | null; price: number | null }
@@ -146,6 +147,8 @@ export default function ToothChartPage() {
   const [clinicQuery, setClinicQuery] = useState("")
   const [clinicOpen, setClinicOpen] = useState(false)
   const [saving, setSaving] = useState(false)
+  // 注文と同時に、在庫が足りない分を発注プールへ入れる（最初から ON。新規注文の画面の「発注」と同じ考え方）
+  const [poolNow, setPoolNow] = useState(true)
 
   // クリックするたびに数量を1ずつ増やす。取り消す場合はカート側の「×」で行う。
   function clickTooth(position: string) {
@@ -229,7 +232,24 @@ export default function ToothChartPage() {
 
       await bulkUpsertClinicPrices(clinicId, cartLines.map(l => ({ product_id: l.productId, price: l.price })))
 
-      alert(`✅ 注文を作成しました（${deliveryNumber}）`)
+      // 在庫が足りない分を、発注プールへ入れる（失敗しても、注文は作成済み。あとで「プールに追加」で入れられる）
+      let poolMsg = ""
+      if (poolNow) {
+        try {
+          await supabase.from("orders").update({ status: "準備中" }).eq("id", order.id)
+          const r = await poolFromOrders([order.id])
+          const added = r.pos.reduce((t, p) => t + p.added_items, 0)
+          const NL = String.fromCharCode(10)
+          const noSup = r.skippedNoSupplier > 0 ? `仕入先が決まらない ${r.skippedNoSupplier}品は、注文一覧の「プール」から、仕入先を選んでください` : ""
+          if (added > 0) poolMsg = NL + `発注プールに ${added}品 入れました。` + (noSup ? `（${noSup}）` : "")
+          else if (noSup) poolMsg = NL + "⚠ " + noSup
+          else poolMsg = NL + "在庫が足りているため、発注プールには入れていません"
+          if (r.errors.length) poolMsg += NL + "⚠ " + r.errors.join(" / ")
+        } catch (pe) {
+          poolMsg = String.fromCharCode(10) + "⚠ 発注プールへの追加に失敗しました（注文は作成済みです）。注文一覧の「プール」から入れてください: " + (pe as Error).message
+        }
+      }
+      alert(`✅ 注文を作成しました（${deliveryNumber}）${poolMsg}`)
       router.push("/admin/orders")
     } catch (e) {
       alert("エラー: " + (e as Error).message)
@@ -370,7 +390,11 @@ export default function ToothChartPage() {
             )}
           </div>
 
-          <div className="flex justify-end pt-1">
+          <div className="flex justify-end items-center gap-3 pt-1">
+            <label className="flex items-center gap-1.5 text-[12px] text-gray-700 cursor-pointer" title="在庫が足りない商品を、注文と同時に、発注プールへ入れます。あとで、発注プールから、発注書にできます">
+              <input type="checkbox" checked={poolNow} onChange={e => setPoolNow(e.target.checked)} />
+              不足分を発注プールへ入れる
+            </label>
             <button onClick={createOrder} disabled={saving || cartLines.length === 0 || !clinicId}
               className="px-5 py-2.5 text-sm font-bold bg-emerald-600 text-white rounded hover:bg-emerald-700 disabled:opacity-50">
               {saving ? "作成中…" : "✓ この内容で注文を作成"}
