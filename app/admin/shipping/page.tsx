@@ -500,7 +500,7 @@ function ShippingPage() {
                                 <a href={`/admin/orders/${o.id}/edit`} className="w-12 text-right tabular-nums px-1 py-0.5 text-[13px] font-bold text-gray-800 underline decoration-dotted"
                                   title="数量・商品名を直すときは、注文管理の編集画面で直します">{qty}</a>
                                 {/* 仕入（products.cost マスタ更新）*/}
-                                <input type="number" defaultValue={cost}
+                                <input key={`cost-${it.id}-${cost}`} type="number" defaultValue={cost}
                                   disabled={!it.product_id}
                                   onBlur={async (e) => {
                                     const v = Number(e.target.value)
@@ -512,7 +512,7 @@ function ShippingPage() {
                                   className="w-20 text-right tabular-nums px-1 py-0.5 border border-gray-200 rounded text-[13px] text-gray-600 bg-gray-50 disabled:opacity-50"
                                   title="仕入価格（商品マスタを更新）" />
                                 {/* 定価（products.price マスタ更新） */}
-                                <input type="number" defaultValue={listPrice}
+                                <input key={`list-${it.id}-${listPrice}`} type="number" defaultValue={listPrice}
                                   disabled={!it.product_id}
                                   onBlur={async (e) => {
                                     const v = Number(e.target.value)
@@ -524,12 +524,12 @@ function ShippingPage() {
                                   className="w-20 text-right tabular-nums px-1 py-0.5 border border-gray-200 rounded text-[13px] text-gray-600 bg-gray-50 disabled:opacity-50"
                                   title="定価（商品マスタを更新）" />
                                 {/* 販売価格 */}
-                                <input type="number" defaultValue={sellPrice}
+                                <input key={`sell-${it.id}-${sellPrice}`} type="number" defaultValue={sellPrice}
                                   onBlur={(e) => updateSellPrice(Number(e.target.value))}
                                   className={"w-24 text-right tabular-nums px-1 py-0.5 border rounded text-[13px] font-bold " + (noPrice ? "border-amber-400 bg-amber-50" : "border-blue-300 bg-blue-50")}
                                   title="販売価格（明細だけに反映）" />
                                 {/* 粗利（編集すると 販売価格 = 仕入 + 粗利 で逆算）*/}
-                                <input type="number" defaultValue={gross}
+                                <input key={`gross-${it.id}-${gross}`} type="number" defaultValue={gross}
                                   onBlur={(e) => {
                                     const v = Number(e.target.value)
                                     const newPrice = cost + v
@@ -538,7 +538,7 @@ function ShippingPage() {
                                   className={"w-16 text-right tabular-nums px-1 py-0.5 border border-gray-200 rounded text-[13px] " + (gross >= 0 ? "text-gray-700" : "text-red-600 font-bold bg-red-50")}
                                   title="粗利（編集すると販売価格が逆算: 仕入+粗利）" />
                                 {/* 粗利% */}
-                                <input type="number" step="0.1" defaultValue={grossRate}
+                                <input key={`rate-${it.id}-${grossRate}`} type="number" step="0.1" defaultValue={grossRate}
                                   onBlur={(e) => {
                                     const v = Number(e.target.value)
                                     if (v >= 100 || cost <= 0) return
@@ -548,7 +548,7 @@ function ShippingPage() {
                                   className={"w-14 text-right tabular-nums px-1 py-0.5 border border-gray-200 rounded text-[13px] " + (grossRate < 20 && cost > 0 ? "text-red-600 font-bold bg-red-50" : "text-gray-500")}
                                   title="粗利%（編集すると販売価格が逆算: 仕入÷(1-粗利%)）" />
                                 {/* 小計（編集すると 販売価格 = 小計÷数量 で逆算）*/}
-                                <input type="number" defaultValue={lineSubtotal}
+                                <input key={`sub-${it.id}-${lineSubtotal}`} type="number" defaultValue={lineSubtotal}
                                   onBlur={(e) => {
                                     const v = Number(e.target.value)
                                     if (qty > 0) {
