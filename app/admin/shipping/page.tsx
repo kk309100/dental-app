@@ -9,6 +9,7 @@ import { fmtYen, parseDbDate } from "@/lib/invoice"
 import { GroupViewTabs, useGroupView, type GroupableRow } from "@/app/components/GroupViewTabs"
 import { forceAddOrderItemToPool } from "@/lib/po-pool"
 import { remainingNeed } from "@/lib/order-stock"
+import { bulkUpsertClinicPrices } from "@/lib/pricing"
 
 type Order = { id: string; clinic_id: string; status: string; created_at: string; total_price: number; delivery_number: string | null; sales_rep?: string | null; note?: string | null }
 type OrderItem = { id: string; order_id: string; product_id: string | null; product_name: string | null; quantity: number; price: number; delivered_quantity?: number | null; stock_deducted?: number | null }
@@ -490,6 +491,7 @@ function ShippingPage() {
                             const updateSellPrice = async (newPrice: number) => {
                               if (newPrice < 0 || newPrice === sellPrice) return
                               await supabase.from("order_items").update({ price: newPrice }).eq("id", it.id)
+                              if (newPrice > 0) await bulkUpsertClinicPrices(o.clinic_id, [{ product_id: it.product_id, price: newPrice }])   // この医院の、この商品の価格として、次回から使えるように記憶する
                               await recalcTotal()
                               fetchData({ silent: true })
                             }

@@ -14,6 +14,7 @@ import { supabase } from "@/lib/supabase"
 import { fmtYen } from "@/lib/invoice"
 import { forceAddOrderItemToPool } from "@/lib/po-pool"
 import { releaseOrderStock, reserveOrderStock } from "@/lib/order-stock"
+import { bulkUpsertClinicPrices } from "@/lib/pricing"
 import { markPoChanged, recalcPoTotal } from "@/lib/po-change-log"
 type PoFixItem = { plId: string; poId: string; poNumber: string; status: string; name: string; delta: number; plQty: number; newQty: string }
 
@@ -341,6 +342,11 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
           })
         } catch { /* 記録のみ */ }
       }
+      // 単価を変えた行（追加した行を含む）は、この医院の、この商品の価格として、次回から使えるように記憶する
+      await bulkUpsertClinicPrices(order.clinic_id, clean.filter(l => {
+        const o0 = l.id ? original.find(o => o.id === l.id) : null
+        return !o0 || Number(o0.price) !== Number(l.price)
+      }).map(l => ({ product_id: l.product_id, price: Number(l.price) })))
       // 準備中の注文は、足りる行を、在庫から引き直す（足りない行は、引かない）
       if (!isDelivered && !UNPROCESSED.includes(order.status)) {
         const rv = await reserveOrderStock(orderId, "注文の編集（在庫を確保）")
