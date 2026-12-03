@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { remainingNeed } from "@/lib/order-stock"
+import { remainingNeed, allocateStockToWaitingOrders } from "@/lib/order-stock"
 import { supabase, fetchAll } from "@/lib/supabase"
 import { fmtYen, ymd, parseDbDate } from "@/lib/invoice"
 
@@ -625,6 +625,15 @@ export default function ReceivingPage() {
       setRows(Array.from({ length: INITIAL_ROWS }, newRow))
       setParsedMeta(null)
       setPdfFile(null)
+    }
+    // 入荷した商品を、待っている注文（準備中）へ、先に注文した順に確保する（箱のみ）。確保した分は、在庫から引いて、その注文の分として取り置く
+    if (stockedProductIds.length > 0) {
+      try {
+        const al = await allocateStockToWaitingOrders(stockedProductIds, "入荷分を確保")
+        for (const a of al.allocations) newLogs.push(`📦 ${a.clinicName}（${a.deliveryNumber}）に ${a.qty}個 確保: ${a.productName}${a.done ? "" : "（一部。残りは、次の入荷で）"}`)
+        for (const e of al.errors) newLogs.push(`⚠ 確保できなかった分があります: ${e}`)
+        if (al.allocations.length || al.errors.length) setLogs([...newLogs])
+      } catch (e) { newLogs.push(`⚠ 注文への確保で問題がありました: ${(e as Error).message}`); setLogs([...newLogs]) }
     }
     fetchData({ silent: true })
 

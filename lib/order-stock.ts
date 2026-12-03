@@ -89,3 +89,45 @@ export async function releaseOrderStock(orderId: string, reason: string, itemIds
   }
   return res
 }
+
+export type Allocation = { orderId: string; deliveryNumber: string; clinicName: string; productName: string; qty: number; done: boolean }
+
+// 入荷した商品を、その商品を待っている「準備中」の注文へ、先に注文した順に、確保する（在庫から引いて、その注文の分として取り置く）
+// ・足りないときは、入荷した（在庫にある）数だけ、一部ずつ確保する。残りは、次の入荷のときに確保する
+// ・動くのは、箱だけ。「在庫分発注用」の医院と、在庫管理しない商品は、対象外
+export async function allocateStockToWaitingOrders(productIds: string[], label = "入荷分を確保"): Promise<{ allocations: Allocation[]; errors: string[] }> {
+  const out = { allocations: [] as Allocation[], errors: [] as string[] }
+  if (!STOCK_RESERVE_ENABLED) return out
+  for (const pid of Array.from(new Set(productIds))) {
+    const { data: p } = await supabase.from("products").select("id,name,stock,stock_managed").eq("id", pid).single()
+    if (!p || p.stock_managed === false || Number(p.stock || 0) <= 0) continue
+    const { data: lines } = await supabase.from("order_items").select("id,order_id,quantity,delivered_quantity,stock_deducted").eq("product_id", pid)
+    const open = (lines || []).filter(l => remainingNeed(l) > 0)
+    if (open.length === 0) continue
+    const { data: ords } = await supabase.from("orders").select("id,clinic_id,status,created_at,delivery_number").in("id", Array.from(new Set(open.map(l => l.order_id))))
+    const waiting = (ords || []).filter(o => o.status === "準備中").sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+    if (waiting.length === 0) continue
+    const { data: cls } = await supabase.from("clinics").select("id,name,clinic_code").in("id", Array.from(new Set(waiting.map(o => o.clinic_id))))
+    const clinicById = new Map((cls || []).map(c => [c.id, c]))
+    let stock = Number(p.stock || 0)
+    for (const o of waiting) {
+      if (stock <= 0) break
+      const clinic = clinicById.get(o.clinic_id)
+      if (isStockOrderClinic(clinic)) continue
+      for (const l of open.filter(x => x.order_id === o.id)) {
+        const need = remainingNeed(l)
+        const give = Math.min(need, stock)
+        if (give <= 0) continue
+        const after = stock - give
+        if (!(await changeStock(pid, stock, after))) { out.errors.push(`${p.name}: 在庫が同時に変わったため、確保できませんでした。もう一度、お試しください`); stock = -1; break }
+        const { error: ue } = await supabase.from("order_items").update({ stock_deducted: Number(l.stock_deducted || 0) + give }).eq("id", l.id)
+        if (ue) { await changeStock(pid, after, stock); out.errors.push(`${p.name}: 確保した数を記録できませんでした`); continue }
+        await logMove(pid, "出庫", -give, stock, after, l.id, `${label} ${o.delivery_number || ""}`.trim())
+        stock = after
+        out.allocations.push({ orderId: o.id, deliveryNumber: o.delivery_number || o.id.slice(0, 8), clinicName: clinic?.name || "(医院不明)", productName: p.name, qty: give, done: give >= need })
+      }
+      if (stock < 0) break
+    }
+  }
+  return out
+}
