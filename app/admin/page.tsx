@@ -42,15 +42,14 @@ export default function AdminHomePage() {
     return { newOrders, pendingOrders, undeliveredCount, unbilled, unpaidInvoices, lowStock }
   }, [orders, invoices, products])
 
-  // 業務フロー順（医院からの注文 → 発注/納品 → 入荷 → 請求・売上）
+  // 業務フロー順（新規注文 → 発注プール → 発注 → 入荷処理 → 医院納品 → 請求）
   const flow: ButtonItem[] = [
-    { href: "/admin/orders/new",         label: "① 新規注文",   desc: "注文を入力する",               icon: Ic.order,    color: "#ea580c" },
-    { href: "/admin/purchase-orders",    label: "② 発注",       desc: "仕入先へ発注書を作成",         icon: Ic.truck,    color: "#0891b2" },
-    { href: "/admin/receiving-from-po",  label: "③ 入荷処理",   desc: "発注商品が届いたらチェック",   icon: Ic.purchase, color: "#7c3aed" },
-    { href: "/admin/deliveries",         label: "④ 医院納品",   desc: "医院へ出荷・納品書発行",       icon: Ic.doc,      color: "#059669", badge: badges.undeliveredCount || undefined, badgeLabel: "未納品" },
-    { href: "/admin/invoices",           label: "⑤ 請求",       desc: "請求書発行・入金管理",         icon: Ic.sales,    color: "#dc2626", badge: (badges.unbilled || badges.unpaidInvoices) || undefined, badgeLabel: badges.unbilled > 0 ? "未請求" : "未収" },
-    { href: "/admin/sales",              label: "⑥ 売上",       desc: "月次・医院・商品別に集計",     icon: Ic.sales,    color: "#059669" },
-    { href: "/admin/route-planner",      label: "⑦ 訪問ルート", desc: "訪問チームの最適ルート作成",   icon: Ic.truck,    color: "#0891b2" },
+    { href: "/admin/orders/new",               label: "① 新規注文",   desc: "注文を入力する",               icon: Ic.order,    color: "#ea580c" },
+    { href: "/admin/purchase-orders/pool",     label: "② 発注プール", desc: "不足分を仕入先ごとにまとめる", icon: Ic.purchase, color: "#d97706" },
+    { href: "/admin/purchase-orders",          label: "③ 発注",       desc: "仕入先へ発注書を作成",         icon: Ic.truck,    color: "#0891b2" },
+    { href: "/admin/receiving-from-po",        label: "④ 入荷処理",   desc: "発注商品が届いたらチェック",   icon: Ic.purchase, color: "#7c3aed" },
+    { href: "/admin/shipping",                 label: "⑤ 医院納品",   desc: "医院へ出荷・納品書発行",       icon: Ic.doc,      color: "#059669", badge: badges.undeliveredCount || undefined, badgeLabel: "未納品" },
+    { href: "/admin/invoices",                 label: "⑥ 請求",       desc: "請求書発行・入金管理",         icon: Ic.sales,    color: "#dc2626", badge: (badges.unbilled || badges.unpaidInvoices) || undefined, badgeLabel: badges.unbilled > 0 ? "未請求" : "未収" },
   ]
 
   const buttons: ButtonItem[] = [
@@ -59,6 +58,8 @@ export default function AdminHomePage() {
     { href: "/admin/receivings",      label: "仕入履歴",   desc: "入荷処理済みの一覧",           icon: Ic.purchase, color: "#7c3aed" },
     { href: "/admin/inventory",       label: "在庫管理",   desc: "在庫数・発注点の確認",         icon: Ic.product,  color: "#d97706", badge: badges.lowStock || undefined, badgeLabel: "在庫不足" },
     { href: "/admin/masters",         label: "マスター",   desc: "医院・仕入先・商品・設定",     icon: Ic.dash,     color: "#475569" },
+    { href: "/admin/sales",            label: "売上",       desc: "月次・医院・商品別に集計",     icon: Ic.sales,    color: "#059669" },
+    { href: "/admin/route-planner",    label: "訪問ルート", desc: "訪問チームの最適ルート作成",   icon: Ic.truck,    color: "#0891b2" },
     { href: "/admin/repair-orders",   label: "修理依頼",   desc: "修理の依頼・進み具合の確認",   icon: Ic.wrench,   color: "#dc2626" },
   ]
 
@@ -88,7 +89,7 @@ export default function AdminHomePage() {
         <p style={{ fontSize: 13, color: "#6b7280", marginTop: 4 }}>業務メニューを選択してください</p>
       </div>
 
-      {/* 業務フロー：医院からの注文 → 発注 → 入荷 → 医院納品 → 請求 → 売上 */}
+      {/* 業務フロー：新規注文 → 発注プール → 発注 → 入荷処理 → 医院納品 → 請求 */}
       <div style={{ marginBottom: 32 }}>
         <p style={{ fontSize: 12, fontWeight: 700, color: "#9ca3af", letterSpacing: "0.06em", marginBottom: 10, textTransform: "uppercase" }}>
           業務の流れ
