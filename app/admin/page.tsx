@@ -42,14 +42,15 @@ export default function AdminHomePage() {
     return { newOrders, pendingOrders, undeliveredCount, unbilled, unpaidInvoices, lowStock }
   }, [orders, invoices, products])
 
-  // 業務フロー順（新規注文 → 発注プール → 発注 → 入荷処理 → 医院納品 → 請求）
+  // 業務フロー順（新規注文 → 受注処理 → 発注プール → 発注 → 入荷処理 → 医院納品 → 請求）
   const flow: ButtonItem[] = [
     { href: "/admin/orders/new",               label: "① 新規注文",   desc: "注文を入力する",               icon: Ic.order,    color: "#ea580c" },
-    { href: "/admin/purchase-orders/pool",     label: "② 発注プール", desc: "不足分を仕入先ごとにまとめる", icon: Ic.purchase, color: "#d97706" },
-    { href: "/admin/purchase-orders",          label: "③ 発注",       desc: "仕入先へ発注書を作成",         icon: Ic.truck,    color: "#0891b2" },
-    { href: "/admin/receiving-from-po",        label: "④ 入荷処理",   desc: "発注商品が届いたらチェック",   icon: Ic.purchase, color: "#7c3aed" },
-    { href: "/admin/shipping",                 label: "⑤ 医院納品",   desc: "医院へ出荷・納品書発行",       icon: Ic.doc,      color: "#059669", badge: badges.undeliveredCount || undefined, badgeLabel: "未納品" },
-    { href: "/admin/invoices",                 label: "⑥ 請求",       desc: "請求書発行・入金管理",         icon: Ic.sales,    color: "#dc2626", badge: (badges.unbilled || badges.unpaidInvoices) || undefined, badgeLabel: badges.unbilled > 0 ? "未請求" : "未収" },
+    { href: "/admin/orders/process",           label: "② 受注処理",   desc: "新着注文の確認→在庫振り分け", icon: Ic.order,    color: "#2563eb", badge: badges.newOrders || undefined, badgeLabel: "新着" },
+    { href: "/admin/purchase-orders/pool",     label: "③ 発注プール", desc: "不足分を仕入先ごとにまとめる", icon: Ic.purchase, color: "#d97706" },
+    { href: "/admin/purchase-orders",          label: "④ 発注",       desc: "仕入先へ発注書を作成",         icon: Ic.truck,    color: "#0891b2" },
+    { href: "/admin/receiving-from-po",        label: "⑤ 入荷処理",   desc: "発注商品が届いたらチェック",   icon: Ic.purchase, color: "#7c3aed" },
+    { href: "/admin/shipping",                 label: "⑥ 医院納品",   desc: "医院へ出荷・納品書発行",       icon: Ic.doc,      color: "#059669", badge: badges.undeliveredCount || undefined, badgeLabel: "未納品" },
+    { href: "/admin/invoices",                 label: "⑦ 請求",       desc: "請求書発行・入金管理",         icon: Ic.sales,    color: "#dc2626", badge: (badges.unbilled || badges.unpaidInvoices) || undefined, badgeLabel: badges.unbilled > 0 ? "未請求" : "未収" },
   ]
 
   const buttons: ButtonItem[] = [
@@ -89,7 +90,7 @@ export default function AdminHomePage() {
         <p style={{ fontSize: 13, color: "#6b7280", marginTop: 4 }}>業務メニューを選択してください</p>
       </div>
 
-      {/* 業務フロー：新規注文 → 発注プール → 発注 → 入荷処理 → 医院納品 → 請求 */}
+      {/* 業務フロー：新規注文 → 受注処理 → 発注プール → 発注 → 入荷処理 → 医院納品 → 請求 */}
       <div style={{ marginBottom: 32 }}>
         <p style={{ fontSize: 12, fontWeight: 700, color: "#9ca3af", letterSpacing: "0.06em", marginBottom: 10, textTransform: "uppercase" }}>
           業務の流れ
