@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import { remainingNeed } from "@/lib/order-stock"
 import { supabase, fetchAll } from "@/lib/supabase"
 import { fmtYen, ymd, parseDbDate } from "@/lib/invoice"
 
@@ -664,7 +665,7 @@ export default function ReceivingPage() {
             // 全 items を取得（影響注文の全行を見て出荷可否判定）
             const { data: allItemsForAffected } = await supabase
               .from("order_items")
-              .select("id,order_id,product_id,quantity")
+              .select("id,order_id,product_id,quantity,stock_deducted")
               .in("order_id", affectedOrderIds)
               .limit(50000)
 
@@ -692,7 +693,7 @@ export default function ReceivingPage() {
             let partial = 0
             for (const oid of affectedOrderIds) {
               const its = itemsByOrder.get(oid) || []
-              const allOk = its.every(it => Number(stockMap.get(it.product_id) || 0) >= Number(it.quantity || 0))
+              const allOk = its.every(it => Number(stockMap.get(it.product_id) || 0) >= remainingNeed(it))   // 受注処理で、すでに在庫から引いた分は、除く
               const ord = pendingOrders.find((o: any) => o.id === oid)
               if (!ord) continue
               if (allOk) {
