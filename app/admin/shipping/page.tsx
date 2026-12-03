@@ -8,13 +8,13 @@ import { supabase, fetchAll, fetchAllData } from "@/lib/supabase"
 import { fmtYen, parseDbDate } from "@/lib/invoice"
 import { GroupViewTabs, useGroupView, type GroupableRow } from "@/app/components/GroupViewTabs"
 import { forceAddOrderItemToPool } from "@/lib/po-pool"
+import { remainingNeed } from "@/lib/order-stock"
 
 type Order = { id: string; clinic_id: string; status: string; created_at: string; total_price: number; delivery_number: string | null; sales_rep?: string | null; note?: string | null }
-type OrderItem = { id: string; order_id: string; product_id: string | null; product_name: string | null; quantity: number; price: number; delivered_quantity?: number | null }
+type OrderItem = { id: string; order_id: string; product_id: string | null; product_name: string | null; quantity: number; price: number; delivered_quantity?: number | null; stock_deducted?: number | null }
 
-// 入荷済み（直送）として受け取った数は、自社在庫を使わないので、出荷時に在庫から引く数・在庫が足りるかの判定から除く
-const stockNeedOf = (it: { quantity: number; delivered_quantity?: number | null }) =>
-  Math.max(0, Number(it.quantity || 0) - Math.min(Number(it.delivered_quantity || 0), Number(it.quantity || 0)))
+// 在庫から、これから引く数。入荷済み（直送）の分と、受注処理ですでに引いた分は、除く（二重に引かない）
+const stockNeedOf = remainingNeed
 type Product = { id: string; name: string; stock: number | null; stock_managed?: boolean | null; location: string | null; cost: number | null; price: number | null }
 type Clinic = { id: string; name: string; corporate_name?: string | null; sales_rep?: string | null }
 
@@ -73,7 +73,7 @@ function ShippingPage() {
     const [o, i, p, c] = await Promise.all([
       // 全件取得 → クライアント側で EXCLUDE_STATUSES を除外（PostgREST .not in は日本語値で壊れる + 表記ゆれ吸収）
       fetchAllData("orders", "id,clinic_id,status,created_at,total_price,delivery_number,sales_rep,note", (q: any) => q.order("created_at")),
-      fetchAll("order_items", "id,order_id,product_id,product_name,quantity,price,delivered_quantity"),
+      fetchAll("order_items", "id,order_id,product_id,product_name,quantity,price,delivered_quantity,stock_deducted"),
       fetchAll("products", "id,name,stock,stock_managed,location,cost,price"),
       supabase.from("clinics").select("id,name,corporate_name,sales_rep").limit(50000),
     ])
@@ -278,6 +278,7 @@ function ShippingPage() {
         const after = before - deduct
         deductedQty.set(it.product_id, prevDeducted + deduct)
         await supabase.from("products").update({ stock: after }).eq("id", it.product_id)
+        await supabase.from("order_items").update({ stock_deducted: Number(it.stock_deducted || 0) + deduct }).eq("id", it.id)
         try {
           await supabase.from("stock_movements").insert({
             product_id: it.product_id,

@@ -12,6 +12,7 @@ import { isStockOrderClinic } from "@/lib/stock-order-clinic"
 import { withStockFlag } from "@/lib/stock-managed"
 import { supabase, fetchAll, fetchAllData } from "@/lib/supabase"
 import { poolFromOrders, forceAddOrderItemToPool } from "@/lib/po-pool"
+import { reserveOrderStock } from "@/lib/order-stock"
 import { fmtYen, calcTax, generateInvoiceNumber, calcDueDate } from "@/lib/invoice"
 import ManagedBadge from "@/app/components/ManagedBadge"
 import Link from "next/link"
@@ -230,14 +231,34 @@ export default function OrderProcessPage() {
   }
 
   // ─── 在庫減算 ─────────────────────────────────────────
-  async function deductStock(orderItems: OrderItem[]) {
+  // 売上処理で、すぐ納品するときの在庫減算。最新の在庫を読み直して引き、引いた数を明細に覚え、履歴を残す
+  async function deductStock(orderItems: OrderItem[], slipNo?: string | null) {
     for (const it of orderItems) {
       if (!it.product_id) continue
-      const prod = productById.get(it.product_id)
-      if (prod?.stock_managed === false) continue   // 「在庫管理しない」商品は、在庫を引かない
-      const newStock = Number(prod?.stock || 0) - Number(it.quantity)
-      await supabase.from("products").update({ stock: newStock }).eq("id", it.product_id)
+      const { data: cur } = await supabase.from("products").select("stock,stock_managed").eq("id", it.product_id).single()
+      if (cur?.stock_managed === false) continue   // 「在庫管理しない」商品は、在庫を引かない
+      const q = Number(it.quantity)
+      const before = Number(cur?.stock || 0)
+      const after = before - q
+      await supabase.from("products").update({ stock: after }).eq("id", it.product_id)
+      await supabase.from("order_items").update({ stock_deducted: q }).eq("id", it.id)
+      try {
+        await supabase.from("stock_movements").insert({
+          product_id: it.product_id, movement_type: "出庫", quantity: -q, before_stock: before, after_stock: after,
+          ref_type: "order_item", ref_id: it.id, reason: `売上処理 ${slipNo || ""}`.trim(),
+        })
+      } catch { /* 履歴テーブルが無い環境ではスキップ */ }
     }
+  }
+
+  // 在庫を引いたあと、この画面が持っている在庫の数を、最新にする（次の注文の判定が、古い数のままにならないように）
+  async function refreshStocks(productIds: (string | null)[]) {
+    const ids = Array.from(new Set(productIds.filter(Boolean) as string[]))
+    if (ids.length === 0) return
+    const { data } = await supabase.from("products").select("id,stock").in("id", ids)
+    if (!data) return
+    const m = new Map(data.map(d => [d.id, Number(d.stock || 0)]))
+    setProducts(prev => prev.map(p => m.has(p.id) ? { ...p, stock: m.get(p.id)! } : p))
   }
 
   // ─── 請求書作成 ────────────────────────────────────────
@@ -298,7 +319,7 @@ export default function OrderProcessPage() {
     await supabase.from("orders").update({ invoice_id: invoiceId }).eq("id", newOrder.id)
 
     // 4. 在庫を減算
-    await deductStock(inStockItems)
+    await deductStock(inStockItems, newOrder.delivery_number)
 
     // 5. 元注文を在庫不足品のみ「準備中」に更新
     const shortSubtotal = shortItems.reduce((s, it) => s + Number(it.price || 0) * Number(it.quantity || 0), 0)
@@ -348,7 +369,7 @@ export default function OrderProcessPage() {
           delivered_at: new Date().toISOString(),
           invoice_id:   res.invoiceId,
         }).eq("id", order.id)
-        await deductStock(its)
+        await deductStock(its, order.delivery_number)
         mode = "sold"
 
       } else if (sellMode && hasInStock && hasShort) {
@@ -368,8 +389,12 @@ export default function OrderProcessPage() {
           poolAdded = r.pos.map(p => ({ supplier_name: p.supplier_name, added_items: p.added_items }))
           skippedNoSupplier = r.skippedNoSupplier
         }
+        // 発注の判断（上）のあとで、在庫がある行の分を、在庫から引いて確保する（引いた数は、明細に覚え、履歴を残す）。「強制発注」にチェックした行は、引かない
+        const rv = await reserveOrderStock(order.id, "受注処理（在庫を確保）", Array.from(excludedItemIds))
+        if (rv.errors.length) throw new Error("在庫の確保で問題がありました:\n" + rv.errors.join("\n"))
         mode = "prepared"
       }
+      await refreshStocks(its.map(it => it.product_id))
 
       setResults(prev => [...prev, {
         orderId: order.id, clinicName,

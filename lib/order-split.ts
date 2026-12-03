@@ -5,6 +5,7 @@
 // ・選んだ明細が、注文の全部のときは、分けずに、その注文をそのまま返す。
 import { supabase } from "@/lib/supabase"
 import { logOp } from "@/lib/op-log"
+import { remainingNeed } from "@/lib/order-stock"
 
 export async function splitOrderItems(orderId: string, itemIds: string[]): Promise<{ ok: boolean; orderId?: string; split?: boolean; error?: string }> {
   if (itemIds.length === 0) return { ok: false, error: "商品が選ばれていません" }
@@ -15,7 +16,7 @@ export async function splitOrderItems(orderId: string, itemIds: string[]): Promi
   if (["納品済み", "納品済", "キャンセル"].includes(order.status)) return { ok: false, error: `「${order.status}」の注文は、納品書を作れません` }
 
   const { data: all, error: e1 } = await supabase.from("order_items")
-    .select("id,order_id,product_id,product_name,quantity,price").eq("order_id", orderId)
+    .select("id,order_id,product_id,product_name,quantity,price,delivered_quantity,stock_deducted").eq("order_id", orderId)
   if (e1 || !all) return { ok: false, error: "明細の取得に失敗しました" }
   const picked = all.filter(it => itemIds.includes(it.id))
   if (picked.length !== itemIds.length) return { ok: false, error: "選んだ商品が、この注文にありません。画面を更新してください" }
@@ -27,7 +28,7 @@ export async function splitOrderItems(orderId: string, itemIds: string[]): Promi
     if (e2 || !prods) return { ok: false, error: "在庫の確認に失敗しました" }
     const byId = new Map(prods.map(p => [p.id, p]))
     const need = new Map<string, number>()
-    for (const it of picked) if (it.product_id) need.set(it.product_id, (need.get(it.product_id) || 0) + Number(it.quantity || 0))
+    for (const it of picked) if (it.product_id) need.set(it.product_id, (need.get(it.product_id) || 0) + remainingNeed(it))
     for (const [pid, q] of need) {
       const p = byId.get(pid)
       if (p && p.stock_managed !== false && Number(p.stock || 0) < q) {

@@ -164,7 +164,7 @@ export async function poolFromOrders(
   // products は件数が多い（1万件超）ため、Supabase既定の1000件上限に引っかからないよう fetchAll でページング取得する
   const [oRes, oiRes, products, sRes, srRes, cRes, poItemsRes, posRes] = await Promise.all([
     supabase.from("orders").select("id,clinic_id").in("id", orderIds),
-    fetchAllData("order_items", "id,order_id,product_id,quantity,product_name,price", (q: any) => q.in("order_id", orderIds)),
+    fetchAllData("order_items", "id,order_id,product_id,quantity,product_name,price,stock_deducted", (q: any) => q.in("order_id", orderIds)),
     fetchAll("products", "id,name,stock,cost,default_supplier_id"),
     supabase.from("suppliers").select("id,name").limit(50000),
     // 過去仕入履歴（最新優先で仕入先決定）
@@ -251,7 +251,9 @@ export async function poolFromOrders(
     // 在庫がマイナス（記録ズレ）でも、実際の在庫は0以下にならないため、注文数を超えて発注しない
     // 「※在庫分発注用」の医院の注文は、自社の在庫を補充するための発注なので、在庫を見ずに、注文数をそのまま発注する
     const stockOrderClinic = isStockOrderClinic(clinicRowById.get((orderById.get(oi.order_id) as any)?.clinic_id))
-    const shortBy = stockOrderClinic ? orderQty : orderQty - Math.max(0, stock)
+    // 受注処理で、すでに在庫から引いてある分は、不足ではない（在庫の数に、引いた後の数が出ているため）
+    const alreadyDeducted = Math.min(Number(oi.stock_deducted || 0), orderQty)
+    const shortBy = stockOrderClinic ? orderQty : (orderQty - alreadyDeducted) - Math.max(0, stock)
     if (shortBy <= 0) { skippedNoShortage++; continue }
 
     // 仕入先決定: default_supplier_id > 過去履歴 > fallbackSupplierId

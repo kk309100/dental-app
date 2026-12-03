@@ -15,6 +15,7 @@ import { GroupViewTabs, useGroupView, type GroupableRow } from "@/app/components
 import ManagedBadge from "@/app/components/ManagedBadge"
 import { toCSV, downloadCSV } from "@/lib/csv"
 import { rememberDefaultSupplier } from "@/lib/po-pool"
+import { remainingNeed, releaseOrderStock } from "@/lib/order-stock"
 import { planPoDetach, describePoDetach, applyPoDetach } from "@/lib/po-detach"
 import { poolFromOrders, addItemsToPool, removeFromUnassignedPool, forceAddOrderItemToPool, type PoolItem } from "@/lib/po-pool"
 
@@ -180,7 +181,7 @@ function AdminOrdersPage() {
         if (!it.product_id) continue
         const stock = Number(productById.get(it.product_id)?.stock || 0)
         const usedSoFar = usedByProduct.get(it.product_id) || 0
-        const qty = Number(it.quantity || 0)
+        const qty = remainingNeed(it)   // 受注処理で、すでに在庫から引いた分は、除く
         const usedAfter = usedSoFar + qty
         usedByProduct.set(it.product_id, usedAfter)
         map.set(it.id, usedAfter <= stock)
@@ -283,7 +284,7 @@ function AdminOrdersPage() {
     const qty = Number(it.quantity || 0)
     const ordered = orderedQtyByItemPrefix.get(it.id.slice(0, 8).toLowerCase()) || 0
     // 発注書がある明細は、現在の在庫数に関係なく「発注した数」。発注書が無い明細は、在庫が足りない分
-    return ordered > 0 ? ordered : Math.max(0, qty - Math.max(0, stock))
+    return ordered > 0 ? ordered : Math.max(0, remainingNeed(it) - Math.max(0, stock))
   }
   // 入荷済みの数: 発注書の入荷数（在庫に加算した分）と、以前の「直送」で記録した数の、大きいほう
   function receivedOf(it: OrderItem): number {
@@ -304,9 +305,10 @@ function AdminOrdersPage() {
       // 発注書に入っている行は、注文数と発注数が、1個でも違えば印を出す（発注0＝在庫から出荷する行は、対象外）
       if (ordered > 0 && ordered !== qty) flags.push(ordered > qty ? `発注が多い（注文${qty}・発注${ordered}）` : `発注が少ない（注文${qty}・発注${ordered}）`)
       // この行の分が、発注書で、注文数以上に手配されていれば（入荷済みを含む）、手配は済んでいる
-      const covered = ordered >= qty || stock + Math.max(0, ordered - received) >= qty
+      const need = remainingNeed(it)
+      const covered = ordered >= qty || stock + Math.max(0, ordered - received) >= need
         || (it.product_id ? orderedAwaitingReceipt.has(it.product_id) : (orderedAwaitingReceiptByItemId.has(pre)))
-      if (!covered && productById.get(it.product_id || "")?.stock_managed !== false && stock < qty) flags.push("手配不足（在庫と入荷待ちで足りません）")
+      if (!covered && productById.get(it.product_id || "")?.stock_managed !== false && stock < need) flags.push("手配不足（在庫と入荷待ちで足りません）")
     }
     return { qty, ordered, received, stock, flags }
   }
@@ -346,7 +348,7 @@ function AdminOrdersPage() {
     let shortCount = 0, awaitingCount = 0
     for (const it of items) {
       const stock = it.product_id ? Number(productById.get(it.product_id)?.stock || 0) : 0
-      if (stock < Number(it.quantity || 0)) {
+      if (stock < remainingNeed(it)) {
         shortCount++
         if (it.product_id) {
           if (orderedAwaitingReceipt.has(it.product_id)) awaitingCount++
@@ -433,6 +435,7 @@ function AdminOrdersPage() {
     const { data: delItems } = await supabase.from("order_items").select("id").eq("order_id", orderId)
     const poPlan = await planPoDetach((delItems || []).map(x => x.id as string))
     if (!confirm(msg + describePoDetach(poPlan))) return
+    await releaseIfOpen([orderId], "注文を削除")
     await supabase.from("order_items").delete().eq("order_id", orderId)
     const { error } = await supabase.from("orders").delete().eq("id", orderId)
     if (!error) await logOp("注文を削除", { entity: "order", id: orderId, detail: { delivery_number: deliveryNumber } })
@@ -726,6 +729,7 @@ function AdminOrdersPage() {
     const poPlan = await planPoDetach((delItems || []).map(x => x.id as string))
     if (!confirm(msg + describePoDetach(poPlan))) return
 
+    await releaseIfOpen(ids, "注文を一括削除")
     await supabase.from("order_items").delete().in("order_id", ids)
     const { error } = await supabase.from("orders").delete().in("id", ids)
     if (!error) await logOp("注文を一括削除", { entity: "order", detail: { ids: ids.map(x => x.slice(0, 8)), count: ids.length } })
@@ -869,10 +873,24 @@ function AdminOrdersPage() {
     return error
   }
 
+  // 受注処理で在庫から引いた分を、戻す（キャンセル・注文受付への差し戻し・削除のとき）。納品済みの注文は、対象外
+  async function releaseIfOpen(ids: string[], reason: string) {
+    const errs: string[] = []
+    for (const id of ids) {
+      const o = orders.find(x => x.id === id)
+      if (!o || ["納品済み", "納品済"].includes(o.status)) continue
+      const r = await releaseOrderStock(id, reason)
+      errs.push(...r.errors)
+    }
+    if (errs.length) alert("在庫を戻す処理で、問題がありました。在庫を確認してください: " + errs.join(" / "))
+  }
+  const RELEASE_STATUSES = ["キャンセル", "取消", "注文受付", "確認中"]
+
   async function updateStatus(orderId: string, status: string) {
     const patch = buildStatusPatch(status)
     const err = await tryUpdate([orderId], patch)
     if (err) { alert("更新失敗: " + err.message); return }
+    if (RELEASE_STATUSES.includes(status)) await releaseIfOpen([orderId], "注文を「" + status + "」に変更")
     setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status, ...patch } : o)))
   }
 
@@ -892,6 +910,7 @@ function AdminOrdersPage() {
     if (deliveryDate && status === "納品済み") patch.delivered_at = new Date(deliveryDate + "T12:00:00").toISOString()
     const err = await tryUpdate(Array.from(selectedOrderIds), patch)
     if (err) { alert("一括更新失敗: " + err.message); return }
+    if (RELEASE_STATUSES.includes(status)) await releaseIfOpen(Array.from(selectedOrderIds), "注文を「" + status + "」に変更")
     setSelectedOrderIds(new Set())
     fetchData({ silent: true })
   }
@@ -1382,7 +1401,7 @@ function AdminOrdersPage() {
                                         const qty = Number(it.quantity || 0)
                                         const need = receiveNeedFor(it, stock)  // 在庫が足りない行は不足数、在庫を使わず発注した行は発注数
                                         const deliveredSoFar = receivedOf(it)
-                                        const enough = stock >= qty
+                                        const enough = stock >= remainingNeed(it)
                                         const delivered = deliveredSoFar >= need
                                         return { it, enough, delivered, need, qty: Math.max(0, need - deliveredSoFar) }
                                       })
@@ -1402,7 +1421,7 @@ function AdminOrdersPage() {
                                     )}
                                     {(() => {
                       if (["納品済み", "納品済", "キャンセル"].includes(o.status)) return null
-                      const shipCand = items.filter(it => it.product_id && Number(productById.get(it.product_id)?.stock || 0) >= Number(it.quantity || 0))
+                      const shipCand = items.filter(it => it.product_id && Number(productById.get(it.product_id)?.stock || 0) >= remainingNeed(it))
                       if (shipCand.length === 0) return null
                       const shipIds = items.filter(it => shipSelectedIds.has(it.id) && shipCand.some(c => c.id === it.id)).map(it => it.id)
                       return (
@@ -1436,7 +1455,7 @@ function AdminOrdersPage() {
                                         {items.map((it) => {
                                           const p = it.product_id ? productById.get(it.product_id) : null
                                           const stock = Number(p?.stock || 0)
-                                          const enough = stock >= Number(it.quantity || 0)
+                                          const enough = stock >= remainingNeed(it)
                                           const cost = Number(p?.cost || 0)
                                           const listPrice = Number(p?.price || 0)
                                           const sellPrice = Number(it.price || 0)
@@ -1624,7 +1643,7 @@ function AdminOrdersPage() {
                                 const qty = Number(it.quantity || 0)
                                 const need = receiveNeedFor(it, stock)  // 在庫が足りない行は不足数、在庫を使わず発注した行は発注数
                                 const deliveredSoFar = receivedOf(it)
-                                const enough = stock >= qty
+                                const enough = stock >= remainingNeed(it)
                                 const delivered = deliveredSoFar >= need
                                 return { it, enough, delivered, need, qty: Math.max(0, need - deliveredSoFar) }
                               })
@@ -1644,7 +1663,7 @@ function AdminOrdersPage() {
                             )}
                             {(() => {
                       if (["納品済み", "納品済", "キャンセル"].includes(o.status)) return null
-                      const shipCand = items.filter(it => it.product_id && Number(productById.get(it.product_id)?.stock || 0) >= Number(it.quantity || 0))
+                      const shipCand = items.filter(it => it.product_id && Number(productById.get(it.product_id)?.stock || 0) >= remainingNeed(it))
                       if (shipCand.length === 0) return null
                       const shipIds = items.filter(it => shipSelectedIds.has(it.id) && shipCand.some(c => c.id === it.id)).map(it => it.id)
                       return (
@@ -1678,7 +1697,7 @@ function AdminOrdersPage() {
                               {items.map((it) => {
                                 const p = it.product_id ? productById.get(it.product_id) : null
                                 const stock = Number(p?.stock || 0)
-                                const enough = stock >= Number(it.quantity || 0)
+                                const enough = stock >= remainingNeed(it)
                                 const cost = Number(p?.cost || 0)
                                 const listPrice = Number(p?.price || 0)
                                 const sellPrice = Number(it.price || 0)

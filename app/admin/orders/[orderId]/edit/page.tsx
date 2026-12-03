@@ -13,11 +13,12 @@ import { useRouter } from "next/navigation"
 import { supabase } from "@/lib/supabase"
 import { fmtYen } from "@/lib/invoice"
 import { forceAddOrderItemToPool } from "@/lib/po-pool"
+import { releaseOrderStock, reserveOrderStock } from "@/lib/order-stock"
 import { markPoChanged, recalcPoTotal } from "@/lib/po-change-log"
 type PoFixItem = { plId: string; poId: string; poNumber: string; status: string; name: string; delta: number; plQty: number; newQty: string }
 
 type Order = { id: string; clinic_id: string; status: string; created_at: string; delivered_at: string | null; total_price: number; delivery_number: string | null; invoice_id: string | null; note: string | null }
-type Item = { id: string; order_id: string; product_id: string | null; product_name: string | null; quantity: number; price: number; delivered_quantity?: number | null; note?: string | null; lot_number?: string | null }
+type Item = { id: string; order_id: string; product_id: string | null; product_name: string | null; quantity: number; price: number; delivered_quantity?: number | null; stock_deducted?: number | null; note?: string | null; lot_number?: string | null }
 type Line = { key: string; id: string | null; product_id: string | null; product_name: string; quantity: string; price: string; delivered: number; note: string; lot: string }
 type PHit = { id: string; name: string; product_code: string | null; price: number | null; stock_managed: boolean | null }
 
@@ -155,6 +156,7 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
     if (!confirm(msg + describePoDetach(poPlan))) return
     setSaving(true)
     try {
+      if (!isDel) await releaseOrderStock(order.id, "注文を削除（編集画面）")
       await supabase.from("order_items").delete().eq("order_id", order.id)
       const { error: de } = await supabase.from("orders").delete().eq("id", order.id)
       if (de) { setError("削除に失敗しました: " + de.message); return }
@@ -229,6 +231,18 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
         if (sentRemovable.length) m.push(`・送信済みの発注書の ${sentRemovable.length}行 も消して、その発注書に「変更あり」の印を付けます（仕入先への連絡が必要です）`)
         if (keptPoLines.length) m.push(`・入荷が始まっている／発注書が入荷済み・取消などの ${keptPoLines.length}行 は、変えません（保存のあとに、お知らせします）`)
         if (!confirm(m.join("\n") + "\n\n保存しますか？")) { setSaving(false); return }
+      }
+      // 受注処理で在庫から引いてあった行のうち、数量・商品を変えた行と、消す行は、いったん在庫を戻す（保存のあとで、引き直す）
+      if (!isDelivered) {
+        const touchedIds = original.filter(o => {
+          if (removed.includes(o.id)) return true
+          const l = clean.find(x => x.id === o.id)
+          return !!l && (Number(l.quantity) !== Number(o.quantity) || (l.product_id || null) !== (o.product_id || null))
+        }).map(o => o.id)
+        if (touchedIds.length) {
+          const rr = await releaseOrderStock(orderId, "注文の編集（数量・商品の変更）", touchedIds)
+          if (rr.errors.length) throw new Error("在庫を戻せませんでした。保存を中止します: " + rr.errors.join(" / "))
+        }
       }
       for (const l of clean) {
         const row = { product_id: l.product_id, product_name: l.product_name.trim() || null, quantity: Number(l.quantity), price: Number(l.price), note: l.note.trim() || null, lot_number: l.lot.trim() || null }
@@ -326,6 +340,11 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
             ref_type: "order", ref_id: orderId, reason: `納品書の編集 ${order.delivery_number || ""}`.trim(),
           })
         } catch { /* 記録のみ */ }
+      }
+      // 準備中の注文は、足りる行を、在庫から引き直す（足りない行は、引かない）
+      if (!isDelivered && !UNPROCESSED.includes(order.status)) {
+        const rv = await reserveOrderStock(orderId, "注文の編集（在庫を確保）")
+        if (rv.errors.length) alert("在庫の確保で問題がありました。在庫を確認してください: " + rv.errors.join(" / "))
       }
       await logOp("注文を編集", { entity: "order", id: orderId, detail: { delivery_number: order.delivery_number, lines: clean.length, before: original.map(o => ({ name: o.product_name, qty: o.quantity })), after: clean.map(c => ({ name: c.product_name, qty: Number(c.quantity) })) } })
       // 受注処理が済んでいる注文（準備中など）に足した商品は、受注処理の画面に出ない。保存のあとに、発注する数を選ぶ画面を出す（在庫があっても、発注できる）
