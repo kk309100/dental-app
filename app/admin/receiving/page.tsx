@@ -34,6 +34,7 @@ type Row = {
   pdfListPrice?: string       // 読み取った元の定価
   packChecked?: boolean       // 覚えた換算を、すでに確かめた
   autoPack?: number           // 覚えた換算（×N）を、自動で当てた
+  forceNew?: boolean          // 似た商品があっても、新規商品として登録すると、確認した
 }
 
 const newRow = (): Row => ({
@@ -484,6 +485,13 @@ export default function ReceivingPage() {
 
   async function submitAll() {
     if (validRows.length === 0) { alert("有効な行がありません"); return }
+    // 似た商品がある行は、「商品を選ぶ」か「新規として登録」を、必ず、選んでもらう（名前が1文字違うだけで、商品が二重にできるのを防ぐ）
+    const undecided = validRows.filter((r) => !findProduct(r) && !r.forceNew && findSimilarProducts(r).length > 0)
+    if (undecided.length > 0) {
+      const NL = String.fromCharCode(10)
+      alert(`似た商品がある行が、${undecided.length}行あります。` + NL + "登録の前に、各行で「商品を選ぶ」か「新規として登録」を、選んでください。" + NL + NL + undecided.slice(0, 15).map((r) => "・" + r.productName).join(NL))
+      return
+    }
     const newProductNames = validRows.filter((r) => !findProduct(r)).map((r) => r.productName)
     const newProductWarning = newProductNames.length > 0
       ? `\n\n⚠ 以下は商品マスタに一致が無いため新規商品として登録されます（既存商品の表記ゆれの可能性があれば一旦キャンセルしてご確認ください）:\n${newProductNames.map((n) => "・" + n).join("\n")}`
@@ -500,6 +508,17 @@ export default function ReceivingPage() {
     const stockedProductIds: string[] = []  // 入庫した商品IDをループ内で蓄積
     const receivedLines: { productId: string; name: string; qty: number }[] = []
 
+    // 新しく作る商品で、仕入先の品番がないものには、自社コード（9999＋6桁の連番）を付ける
+    let ownCodeNext: number | null = null
+    const nextOwnCode = async (): Promise<string> => {
+      if (ownCodeNext === null) {
+        const { data } = await supabase.from("products").select("product_code").like("product_code", "9999%").lt("product_code", "9999900000").order("product_code", { ascending: false }).limit(50)
+        let max = 0
+        for (const p of data || []) { const m = String(p.product_code || "").match(/^9999([0-9]{6})$/); if (m) max = Math.max(max, Number(m[1])) }
+        ownCodeNext = max + 1
+      }
+      return "9999" + String(ownCodeNext++).padStart(6, "0")
+    }
     let invoiceId: string | null = null
     if (parsedMeta) {
       // 新スキーマ用: pdf_data + status='OK'。check 制約に合わない値だと失敗するので try/catch で吸収
@@ -550,7 +569,7 @@ export default function ReceivingPage() {
           const supplierName = suppliers.find((s) => s.id === supplierId)?.name || ""
           const { data: newP, error: cpe } = await supabase.from("products").insert({
             name: row.productName.trim(),
-            product_code: row.supplierCode || null,
+            product_code: row.supplierCode || await nextOwnCode(),
             manufacturer: row.manufacturer || supplierName || null,
             barcode: row.supplierJan || null,
             stock: 0,
@@ -1051,7 +1070,7 @@ export default function ReceivingPage() {
                   <td className="px-1.5 py-0.5 relative">
                     <input
                       value={row.productName}
-                      onChange={(e) => { updateRow(i, { productName: e.target.value, productId: "" }); setPickerRow(i) }}
+                      onChange={(e) => { updateRow(i, { productName: e.target.value, productId: "", forceNew: false }); setPickerRow(i) }}
                       onFocus={() => setPickerRow(i)}
                       onBlur={() => setTimeout(() => setPickerRow((cur) => cur === i ? null : cur), 150)}
                       placeholder="商品名（入力して商品マスタから選択）"
@@ -1078,7 +1097,8 @@ export default function ReceivingPage() {
                     {row.autoPack ? <div className="text-[11px] text-indigo-600 mt-0.5" title="この仕入先の、この商品は、前に、ばらして登録したため、同じ換算を当てました。違う場合は、数量・単価を直してください">⚙ 覚えた換算 ×{row.autoPack}（読取 数量{row.pdfQty}・単価{row.pdfPrice}）</div> : null}
                     {row.pdfName && row.pdfName !== row.productName && <div className="text-[11px] text-gray-400 mt-0.5">読取名: {row.pdfName}</div>}
                     {row.packSize && <div className="text-[11px] text-gray-400 mt-0.5">入数: {row.packSize}</div>}
-                    {row.productName && !existing && <div className="text-[11px] text-yellow-700 mt-0.5">⚡ 新規商品として登録されます</div>}
+                    {row.productName && !existing && similar.length > 0 && !row.forceNew && <div className="text-[11px] text-red-600 font-bold mt-0.5">⚠ 似た商品があります。下から商品を選ぶか、「新規として登録」を押してください（押さないと、登録できません）</div>}
+                    {row.productName && !existing && (similar.length === 0 || row.forceNew) && <div className="text-[11px] text-yellow-700 mt-0.5">⚡ 新規商品として登録されます{!row.supplierCode ? "（自社コードを、自動で付けます）" : ""}</div>}
                     {similar.length > 0 && (
                       <div className="text-[11px] text-amber-700 mt-0.5">
                         ⚠ もしかして:{" "}
@@ -1093,6 +1113,11 @@ export default function ReceivingPage() {
                             {p.name}{si < similar.length - 1 ? "、" : ""}
                           </button>
                         ))}
+                        <button type="button" onClick={() => updateRow(i, { forceNew: !row.forceNew })}
+                          className={"ml-1 px-1.5 py-0.5 rounded border text-[11px] font-bold " + (row.forceNew ? "bg-emerald-50 border-emerald-300 text-emerald-700" : "bg-white border-amber-300 text-amber-800 hover:bg-amber-50")}
+                          title="似た商品は、別の商品です。新しい商品として登録します">
+                          {row.forceNew ? "✓ 新規として登録（取り消す）" : "新規として登録"}
+                        </button>
                       </div>
                     )}
                   </td>
