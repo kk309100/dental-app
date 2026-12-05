@@ -212,3 +212,47 @@ export async function deleteClinicPrice(id: string) {
   const { error } = await supabase.from("clinic_prices").delete().eq("id", id)
   return { ok: !error, error: error?.message }
 }
+
+// ── 医院ごとの「価格の決め方」 ─────────────────────────────────────────
+// price_mode = "rate"   … 定価の ○%（price_rate=85 なら、定価 × 0.85）
+// price_mode = "margin" … 仕入値に、○% 上乗せ（price_rate=25 なら、仕入値 × 1.25）
+// 価格の決まり方（強い順）: ① その医院の、その商品の、記憶された価格（clinic_prices）→ ② この決め方による計算 → ③ 定価
+export type ClinicPriceRule = { price_mode?: string | null; price_rate?: number | string | null }
+
+export function ruleBasedPrice(
+  clinic: ClinicPriceRule | null | undefined,
+  product: { price?: number | null; cost?: number | null } | null | undefined,
+): number | null {
+  if (!clinic || !product) return null
+  const rate = Number(clinic.price_rate)
+  if (!(rate > 0)) return null
+  if (clinic.price_mode === "rate") {
+    const list = Number(product.price || 0)
+    return list > 0 ? Math.round(list * rate / 100) : null
+  }
+  if (clinic.price_mode === "margin") {
+    const cost = Number(product.cost || 0)
+    return cost > 0 ? Math.round(cost * (1 + rate / 100)) : null
+  }
+  return null
+}
+
+// 医院・商品に対する、最初に入れる価格（記憶された価格 → 決め方による計算 → 定価）
+export function defaultSellPrice(
+  clinic: ClinicPriceRule | null | undefined,
+  product: { price?: number | null; cost?: number | null },
+  remembered?: number,
+): number {
+  if (remembered !== undefined && remembered > 0) return remembered
+  const byRule = ruleBasedPrice(clinic, product)
+  if (byRule !== null) return byRule
+  return Number(product.price || 0)
+}
+
+export function priceRuleLabel(clinic: ClinicPriceRule | null | undefined): string {
+  const rate = Number(clinic?.price_rate)
+  if (!(rate > 0)) return ""
+  if (clinic?.price_mode === "rate") return `定価の${rate}%`
+  if (clinic?.price_mode === "margin") return `仕入値＋${rate}%`
+  return ""
+}

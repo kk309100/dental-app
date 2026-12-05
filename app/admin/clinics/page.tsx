@@ -21,6 +21,8 @@ type Clinic = {
   clinic_type?: string | null
   payment_method?: string | null
   badge_label?: string | null
+  price_mode?: string | null
+  price_rate?: number | null
   created_at?: string
 }
 
@@ -37,6 +39,8 @@ type Form = {
   clinic_type: string
   payment_method: string
   badge_label: string
+  price_mode: string
+  price_rate: string
 }
 
 const empty: Form = {
@@ -52,6 +56,8 @@ const empty: Form = {
   clinic_type: "",
   payment_method: "振込",
   badge_label: "",
+  price_mode: "",
+  price_rate: "",
 }
 
 const CLOSING_DAYS = ["月末", "20日", "15日", "10日", "5日", "その他"]
@@ -66,6 +72,7 @@ const CLINIC_TYPES = [
 export default function AdminClinicsPage() {
   const [clinics, setClinics] = useState<Clinic[]>([])
   const hasBadgeCol = clinics.length > 0 && "badge_label" in (clinics[0] as object)   // 列が追加済みか（SQL実行済みか）
+  const hasPriceCol = clinics.length > 0 && "price_mode" in (clinics[0] as object)
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState("")
   const [showForm, setShowForm] = useState(false)
@@ -160,6 +167,8 @@ export default function AdminClinicsPage() {
       clinic_type: c.clinic_type || "",
       payment_method: c.payment_method || "振込",
       badge_label: c.badge_label || "",
+      price_mode: c.price_mode || "",
+      price_rate: c.price_rate != null ? String(c.price_rate) : "",
     })
     setEditId(c.id)
     setErrMsg("")
@@ -179,8 +188,10 @@ export default function AdminClinicsPage() {
     setSaving(true)
     setErrMsg("")
     try {
-      const { badge_label, ...formNoBadge } = form
-      const payload = hasBadgeCol ? { ...formNoBadge, badge_label: badge_label.trim() || null } : formNoBadge
+      const { badge_label, price_mode, price_rate, ...formNoBadge } = form
+      const rateNum = Number(price_rate)
+      const priceFields = hasPriceCol ? { price_mode: price_mode && rateNum > 0 ? price_mode : null, price_rate: price_mode && rateNum > 0 ? rateNum : null } : {}
+      const payload = { ...(hasBadgeCol ? { ...formNoBadge, badge_label: badge_label.trim() || null } : formNoBadge), ...priceFields }
       if (editId) {
         const { error } = await supabase.from("clinics").update(payload).eq("id", editId)
         if (error) throw error
@@ -549,6 +560,33 @@ export default function AdminClinicsPage() {
                 >
                   {CLINIC_TYPES.map((t) => <option key={t.v} value={t.v}>{t.label}</option>)}
                 </select>
+              </div>
+
+              <div style={fieldWrap}>
+                <label style={fieldLabel}>価格の決め方（注文で、商品を選んだとき、販売価格が自動で入ります）</label>
+                {hasPriceCol ? (
+                  <>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <select value={form.price_mode} onChange={(e) => setForm((f) => ({ ...f, price_mode: e.target.value }))} style={{ ...fieldInput, flex: 1 }}>
+                        <option value="">決めない（定価）</option>
+                        <option value="rate">定価の ○%（掛け率）</option>
+                        <option value="margin">仕入値に ○% 上乗せ</option>
+                      </select>
+                      <input type="number" min={0} step="0.1" value={form.price_rate} disabled={!form.price_mode}
+                        onChange={(e) => setForm((f) => ({ ...f, price_rate: e.target.value }))}
+                        placeholder={form.price_mode === "margin" ? "例: 25" : "例: 85"} style={{ ...fieldInput, width: 90, textAlign: "right" }} />
+                      <span style={{ fontSize: 13 }}>%</span>
+                    </div>
+                    <div style={{ fontSize: 11, color: "#6b7280", marginTop: 3 }}>
+                      例: 「定価の ○%」で 85 → 定価 × 0.85。「仕入値に ○% 上乗せ」で 25 → 仕入値 × 1.25。
+                      その医院の、その商品の価格を、すでに記憶している場合は、そちらが先に使われます。
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ fontSize: 12, color: "#92400e", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 6, padding: "6px 10px" }}>
+                    この機能を使うには、データベースの設定（SQL）を、1回実行する必要があります。
+                  </div>
+                )}
               </div>
 
               <div style={fieldWrap}>

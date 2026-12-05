@@ -17,12 +17,12 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { supabase, fetchAll as fetchAllRows } from "@/lib/supabase"
 import { fmtYen } from "@/lib/invoice"
-import { bulkUpsertClinicPrices } from "@/lib/pricing"
+import { bulkUpsertClinicPrices, defaultSellPrice, fetchAllClinicPrices, makeClinicPriceMap, clinicPriceKey, type ClinicPrice } from "@/lib/pricing"
 import { poolFromOrders } from "@/lib/po-pool"
 import { reserveOrderStock } from "@/lib/order-stock"
 
-type Clinic = { id: string; name: string; corporate_name?: string | null; clinic_code?: string | null }
-type Product = { id: string; name: string; product_code: string | null; price: number | null }
+type Clinic = { id: string; name: string; corporate_name?: string | null; clinic_code?: string | null; price_mode?: string | null; price_rate?: number | null }
+type Product = { id: string; name: string; product_code: string | null; price: number | null; cost?: number | null }
 type Template = { id: string; name: string; created_at: string }
 type TemplateItem = { id: string; template_id: string; position: string; product_id: string | null; product_name: string | null }
 
@@ -51,6 +51,9 @@ export default function ToothChartPage() {
   const [templateId, setTemplateId] = useState("")
   const [templateItems, setTemplateItems] = useState<TemplateItem[]>([])
   const [products, setProducts] = useState<Product[]>([])
+  // 医院ごとの、記憶された価格（商品を入れたとき、販売価格を自動で入れる）
+  const [clinicPrices, setClinicPrices] = useState<ClinicPrice[]>([])
+  const clinicPriceMap = useMemo(() => makeClinicPriceMap(clinicPrices), [clinicPrices])
   const [clinics, setClinics] = useState<Clinic[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -62,11 +65,13 @@ export default function ToothChartPage() {
   async function fetchAll(opts?: { silent?: boolean }) {
     if (!opts?.silent) setLoading(true)
     // products は1万件超あるため、Supabase既定の1000件上限に引っかからないよう fetchAll でページング取得する
-    const [t, p, c] = await Promise.all([
+    const [t, p, c, cp] = await Promise.all([
       supabase.from("tooth_chart_templates").select("*").order("created_at", { ascending: false }),
-      fetchAllRows("products", "id,name,product_code,price", (q: any) => q.order("name")),
-      supabase.from("clinics").select("id,name,corporate_name,clinic_code").order("name").limit(50000),
+      fetchAllRows("products", "id,name,product_code,price,cost", (q: any) => q.order("name")),
+      supabase.from("clinics").select("id,name,corporate_name,clinic_code,price_mode,price_rate").order("name").limit(50000),
+      fetchAllClinicPrices(),
     ])
+    setClinicPrices(cp as ClinicPrice[])
     setTemplates((t.data as Template[]) || [])
     setProducts((p as Product[]) || [])
     setClinics((c.data as Clinic[]) || [])
@@ -168,7 +173,8 @@ export default function ToothChartPage() {
           productId: item.product_id,
           productName: item.product_name || product?.name || "(不明)",
           quantity: 1,
-          price: Number(product?.price || 0),
+          // その医院の記憶された価格 → 医院の「価格の決め方」による計算 → 定価（医院を、あとで選んだときは、選んだ時点で入れ直す）
+          price: defaultSellPrice(clinics.find(c => c.id === clinicId), product || {}, clinicId && item.product_id ? clinicPriceMap.get(clinicPriceKey(clinicId, item.product_id)) : undefined),
         },
       }
     })
@@ -191,6 +197,24 @@ export default function ToothChartPage() {
   const cartTotal = cartLines.reduce((s, l) => s + l.price * l.quantity, 0)
 
   const selectedClinic = clinics.find(c => c.id === clinicId)
+  // 医院を選んだ（変えた）とき、まだ手で直していない行（価格が、定価のまま、または 0）の価格を、その医院の決め方で入れ直す
+  useEffect(() => {
+    if (!clinicId) return
+    const clinic = clinics.find(c => c.id === clinicId)
+    setCart(prev => {
+      let changed = false
+      const next: Record<string, CartLine> = {}
+      for (const [k, l] of Object.entries(prev)) {
+        const p = l.productId ? productById.get(l.productId) : undefined
+        const untouched = !!p && (Number(l.price) === 0 || Number(l.price) === Number(p.price || 0))
+        const np = untouched ? defaultSellPrice(clinic, p!, (l.productId ? clinicPriceMap.get(clinicPriceKey(clinicId, l.productId)) : undefined)) : l.price
+        if (np !== l.price) changed = true
+        next[k] = np !== l.price ? { ...l, price: np } : l
+      }
+      return changed ? next : prev
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clinicId, clinics, clinicPriceMap])
   const filteredClinics = useMemo(() => {
     const k = searchKey(clinicQuery)
     if (!k) return clinics.slice(0, 50)

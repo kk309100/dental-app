@@ -14,14 +14,14 @@ import { supabase } from "@/lib/supabase"
 import { fmtYen } from "@/lib/invoice"
 import { forceAddOrderItemToPool } from "@/lib/po-pool"
 import { releaseOrderStock, reserveOrderStock } from "@/lib/order-stock"
-import { bulkUpsertClinicPrices } from "@/lib/pricing"
+import { bulkUpsertClinicPrices, defaultSellPrice } from "@/lib/pricing"
 import { markPoChanged, recalcPoTotal } from "@/lib/po-change-log"
 type PoFixItem = { plId: string; poId: string; poNumber: string; status: string; name: string; delta: number; plQty: number; newQty: string }
 
 type Order = { id: string; clinic_id: string; status: string; created_at: string; delivered_at: string | null; total_price: number; delivery_number: string | null; invoice_id: string | null; note: string | null }
 type Item = { id: string; order_id: string; product_id: string | null; product_name: string | null; quantity: number; price: number; delivered_quantity?: number | null; stock_deducted?: number | null; note?: string | null; lot_number?: string | null }
 type Line = { key: string; id: string | null; product_id: string | null; product_name: string; quantity: string; price: string; delivered: number; note: string; lot: string }
-type PHit = { id: string; name: string; product_code: string | null; price: number | null; stock_managed: boolean | null }
+type PHit = { id: string; name: string; product_code: string | null; price: number | null; cost?: number | null; stock_managed: boolean | null }
 
 const DELIVERED = ["納品済み", "納品済"]
 // まだ受注処理をしていない状態（受注処理の画面に出る）。それ以外で足した商品は、保存のあとに、発注の判定をかける
@@ -97,6 +97,9 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
   }
 
   // 商品の検索（行ごと）
+  // この医院の「価格の決め方」と、記憶された価格（商品を選んだとき、販売価格を自動で入れる）
+  const [priceRule, setPriceRule] = useState<{ price_mode: string | null; price_rate: number | null } | null>(null)
+  const [rememberedPrices, setRememberedPrices] = useState<Map<string, number>>(new Map())
   const [pickKey, setPickKey] = useState<string | null>(null)
   const [pickQ, setPickQ] = useState("")
   const [hits, setHits] = useState<PHit[]>([])
@@ -111,8 +114,11 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
     setOriginal(its)
     setLines(its.map(it => ({ key: nextKey(), id: it.id, product_id: it.product_id, product_name: it.product_name || "", quantity: String(it.quantity ?? ""), price: String(it.price ?? ""), delivered: Number(it.delivered_quantity || 0), note: it.note || "", lot: it.lot_number || "" })))
     if ((o as Order).clinic_id) {
-      const { data: c } = await supabase.from("clinics").select("name").eq("id", (o as Order).clinic_id).single()
+      const { data: c } = await supabase.from("clinics").select("name,price_mode,price_rate").eq("id", (o as Order).clinic_id).single()
       setClinicName((c as { name?: string } | null)?.name || "")
+      setPriceRule({ price_mode: (c as { price_mode?: string | null } | null)?.price_mode ?? null, price_rate: (c as { price_rate?: number | null } | null)?.price_rate ?? null })
+      const { data: cps } = await supabase.from("clinic_prices").select("product_id,unit_price").eq("clinic_id", (o as Order).clinic_id)
+      setRememberedPrices(new Map(((cps as { product_id: string; unit_price: number }[]) || []).map(x => [x.product_id, Number(x.unit_price)])))
     }
     setLoading(false)
   })() }, [orderId])
@@ -123,7 +129,7 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
     if (!q) { setHits([]); return }
     const my = ++seq.current
     const t = setTimeout(async () => {
-      let qb = supabase.from("products").select("id,name,product_code,price,stock_managed")
+      let qb = supabase.from("products").select("id,name,product_code,price,cost,stock_managed")
       for (const tk of q.split(/\s+/).filter(Boolean).map(x => x.replace(/%/g, ""))) qb = qb.ilike("search_key", `%${kata(tk)}%`)
       const r = await qb.order("name").limit(8)
       if (my === seq.current) setHits((r.data as PHit[]) || [])
@@ -141,7 +147,7 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
       product_id: p.id,
       // 「在庫管理しない」商品は、行の商品名を残す。ふつうの商品は、商品名を商品マスタの名前に合わせる
       product_name: p.stock_managed === false && cur?.product_name ? cur.product_name : p.name,
-      price: cur && Number(cur.price) > 0 ? cur.price : String(p.price ?? 0),
+      price: cur && Number(cur.price) > 0 ? cur.price : String(defaultSellPrice(priceRule, p, rememberedPrices.get(p.id))),
     })
     setPickKey(null); setPickQ(""); setHits([])
   }

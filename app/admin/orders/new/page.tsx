@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { supabase, fetchAll } from "@/lib/supabase"
 import { fmtYen, parseDbDate } from "@/lib/invoice"
-import { fetchAllClinicPrices, makeClinicPriceMap, clinicPriceKey, bulkUpsertClinicPrices, type ClinicPrice } from "@/lib/pricing"
+import { fetchAllClinicPrices, makeClinicPriceMap, clinicPriceKey, bulkUpsertClinicPrices, defaultSellPrice, type ClinicPrice } from "@/lib/pricing"
 import ManagedBadge from "@/app/components/ManagedBadge"
 import { forceAddOrderItemToPool } from "@/lib/po-pool"
 
@@ -18,8 +18,8 @@ export default function NewOrderPageWrapper() {
   )
 }
 
-type Clinic = { id: string; name: string; corporate_name?: string | null; clinic_code?: string | null }
-type Product = { id: string; name: string; product_code: string | null; price: number | null; stock: number | null; stock_managed?: boolean | null; manufacturer?: string | null; category?: string | null; location?: string | null }
+type Clinic = { id: string; name: string; corporate_name?: string | null; clinic_code?: string | null; price_mode?: string | null; price_rate?: number | null }
+type Product = { id: string; name: string; product_code: string | null; price: number | null; cost?: number | null; stock: number | null; stock_managed?: boolean | null; manufacturer?: string | null; category?: string | null; location?: string | null }
 type Row = { product_id: string | null; product_name: string; quantity: number; price: number; note?: string; lot?: string; arrange?: "stock" | "order"; orderQty?: number }
 type RecentOrder = { id: string; clinic_id: string; created_at: string; total_price: number; delivery_number: string | null }
 type ProductHistory = { product_id: string | null; product_name: string; last_price: number; last_ordered_at: string; times: number }
@@ -101,7 +101,7 @@ function NewOrderPage() {
       // 同じ名前・似た名前の商品が、すでにないか確認する（見つかったら、一覧を出して、使うか、それでも登録するかを選ぶ）
       if (!force) {
         const tokens = reg.name.trim().split(/[\s　]+/).filter(Boolean).slice(0, 3).map(t => searchKey(t).replace(/[%,]/g, ""))
-        let q = supabase.from("products").select("id,name,product_code,price,stock,stock_managed,manufacturer,category,location")
+        let q = supabase.from("products").select("id,name,product_code,price,cost,stock,stock_managed,manufacturer,category,location")
         for (const t of tokens) q = q.ilike("search_key", `%${t}%`)
         const { data: found } = await q.order("name").limit(20)
         const list = (found as Product[]) || []
@@ -120,7 +120,7 @@ function NewOrderPage() {
           stock: 0, active: true, stock_managed: !reg.noStock,
           default_supplier_id: reg.supplierId || null,
         }
-        const { data, error } = await supabase.from("products").insert(payload).select("id,name,product_code,price,stock,stock_managed,manufacturer,category,location").single()
+        const { data, error } = await supabase.from("products").insert(payload).select("id,name,product_code,price,cost,stock,stock_managed,manufacturer,category,location").single()
         if (error) lastErr = error.message
         else created = data as Product
       }
@@ -163,7 +163,7 @@ function NewOrderPage() {
   useEffect(() => {
     (async () => {
       const [c, cp] = await Promise.all([
-        supabase.from("clinics").select("id,name,corporate_name,clinic_code").order("name").limit(50000),
+        supabase.from("clinics").select("id,name,corporate_name,clinic_code,price_mode,price_rate").order("name").limit(50000),
         fetchAllClinicPrices(),  // 医院別価格マスタ
       ])
       const p: Product[] = []   // 商品は読み込まない（検索で取得し、products に溜める）
@@ -196,7 +196,7 @@ function NewOrderPage() {
         const missing = wantIds.filter(id => !pmap.has(id))
         if (missing.length > 0) {
           const { data: extra } = await supabase.from("products")
-            .select("id,name,product_code,price,stock,manufacturer,category,location").in("id", missing)
+            .select("id,name,product_code,price,cost,stock,manufacturer,category,location").in("id", missing)
           ;((extra as Product[]) || []).forEach(x => pmap.set(x.id, x))
           if (extra && extra.length > 0) setProducts(prev => [...prev, ...(extra as Product[]).filter(x => !prev.some(y => y.id === x.id))])
         }
@@ -303,7 +303,7 @@ function NewOrderPage() {
   // 商品ピッカー: NFKC + カタカナ統一で検索
   // 自社管理在庫の商品は、同名・類似商品が並ぶ中で選び間違えないよう検索結果の先頭に出す
   const isManaged = (p: Product) => p.location === "自社管理"
-  const PCOLS = "id,name,product_code,price,stock,stock_managed,manufacturer,category,location"
+  const PCOLS = "id,name,product_code,price,cost,stock,stock_managed,manufacturer,category,location"
   const [searchResults, setSearchResults] = useState<Product[]>([])
   const searchSeq = useRef(0)
   const searchActive = showProductPicker !== null || inlineOpenIdx !== null
@@ -433,10 +433,32 @@ function NewOrderPage() {
     )
   }
 
+  // 医院を選んだ（変えた）とき、まだ手で直していない行（価格が、定価のまま、または 0）の価格を、その医院の決め方で入れ直す
+  useEffect(() => {
+    if (!clinicId) return
+    const clinic = clinics.find(c => c.id === clinicId)
+    setRows(prev => {
+      let changed = false
+      const next = prev.map(r => {
+        if (!r.product_id) return r
+        const p = products.find(x => x.id === r.product_id)
+        if (!p) return r
+        const untouched = Number(r.price) === 0 || Number(r.price) === Number(p.price || 0)
+        if (!untouched) return r
+        const np = defaultSellPrice(clinic, p, clinicPriceMap.get(clinicPriceKey(clinicId, p.id)))
+        if (np === Number(r.price)) return r
+        changed = true
+        return { ...r, price: np }
+      })
+      return changed ? next : prev
+    })
+  }, [clinicId, clinics, clinicPriceMap, products])
+
   function pickProduct(idx: number, p: Product) {
     // ★ 医院別単価マスタから優先取得 → 無ければ商品標準価格
     const clinicPrice = clinicId ? clinicPriceMap.get(clinicPriceKey(clinicId, p.id)) : undefined
-    const finalPrice = clinicPrice !== undefined ? clinicPrice : Number(p.price || 0)
+    // その医院の記憶された価格 → 医院の「価格の決め方」による計算 → 定価、の順
+    const finalPrice = defaultSellPrice(clinics.find(c => c.id === clinicId), p, clinicPrice)
     updateRow(idx, {
       product_id: p.id,
       product_name: p.name,
