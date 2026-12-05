@@ -80,6 +80,7 @@ export default function AdminHomePage() {
     { href: "/admin/history",             label: "📚 過去実績" },
     { href: "/admin/billing/seishin",     label: "🧾 清新への請求書" },
     { href: "/admin/scan",                label: "📷 スキャン" },
+    { href: "/admin/price-migrate",       label: "💴 価格の記憶の移行" },
   ]
 
   return (
