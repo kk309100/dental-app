@@ -35,6 +35,7 @@ type Row = {
   packChecked?: boolean       // 覚えた換算を、すでに確かめた
   autoPack?: number           // 覚えた換算（×N）を、自動で当てた
   forceNew?: boolean          // 似た商品があっても、新規商品として登録すると、確認した
+  matchOk?: boolean           // 品番・JANで商品に一致したが、商品名が大きく違うことを、確認して、その商品でよいとした
 }
 
 const newRow = (): Row => ({
@@ -343,6 +344,20 @@ export default function ReceivingPage() {
     if (row.productName && normKey(row.productName).length >= 3) keys.push("name:" + normKey(row.productName))
     return keys
   }
+  // 品番・JANだけで商品に一致し、伝票の商品名と、商品マスタの名前が、大きく違うとき（品番が、別の商品と、同じ番号だった、など）
+  // 手で選んだ行・覚えた記録で一致した行は、確認済みなので、対象外。名前が、2文字ずつの重なりで、5割に満たないときだけ、確認を求める（同じ商品の表記違いは、0.7〜0.95ほど。今回の事例は、0.37）
+  function codeMatchSuspicious(row: Row, p: Product | undefined): boolean {
+    if (!p || row.matchOk || row.productId || learnedProduct(row)) return false
+    if (!row.supplierCode && !row.supplierJan) return false
+    const a = normKey(row.productName), b = normKey(p.name)
+    if (a.length < 4 || b.length < 4 || a === b) return false
+    const grams = (x: string) => { const m = new Map<string, number>(); for (let i = 0; i < x.length - 1; i++) { const g = x.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1) } return m }
+    const ga = grams(a), gb = grams(b)
+    let common = 0
+    for (const [g, n] of ga) common += Math.min(n, gb.get(g) || 0)
+    const dice = (2 * common) / ((a.length - 1) + (b.length - 1))
+    return dice < 0.5
+  }
   function learnedProduct(row: Row): Product | undefined {
     if (aliasMap.size === 0) return undefined
     for (const k of aliasKeysOf(row)) {
@@ -487,6 +502,12 @@ export default function ReceivingPage() {
     if (validRows.length === 0) { alert("有効な行がありません"); return }
     // 似た商品がある行は、「商品を選ぶ」か「新規として登録」を、必ず、選んでもらう（名前が1文字違うだけで、商品が二重にできるのを防ぐ）
     const undecided = validRows.filter((r) => !findProduct(r) && !r.forceNew && findSimilarProducts(r).length > 0)
+    const mismatched = validRows.filter((r) => codeMatchSuspicious(r, findProduct(r)))
+    if (mismatched.length > 0) {
+      const NL2 = String.fromCharCode(10)
+      alert(`品番（コード）で商品に一致しましたが、商品名が大きく違う行が、${mismatched.length}行あります。` + NL2 + "別の商品に、入荷されてしまう恐れがあります。各行で、「この商品でOK」を押すか、商品を選び直してください。" + NL2 + NL2 + mismatched.slice(0, 15).map((r) => "・" + r.productName + "  →  " + (findProduct(r)?.name || "")).join(NL2))
+      return
+    }
     if (undecided.length > 0) {
       const NL = String.fromCharCode(10)
       alert(`似た商品がある行が、${undecided.length}行あります。` + NL + "登録の前に、各行で「商品を選ぶ」か「新規として登録」を、選んでください。" + NL + NL + undecided.slice(0, 15).map((r) => "・" + r.productName).join(NL))
@@ -1070,7 +1091,7 @@ export default function ReceivingPage() {
                   <td className="px-1.5 py-0.5 relative">
                     <input
                       value={row.productName}
-                      onChange={(e) => { updateRow(i, { productName: e.target.value, productId: "", forceNew: false }); setPickerRow(i) }}
+                      onChange={(e) => { updateRow(i, { productName: e.target.value, productId: "", forceNew: false, matchOk: false }); setPickerRow(i) }}
                       onFocus={() => setPickerRow(i)}
                       onBlur={() => setTimeout(() => setPickerRow((cur) => cur === i ? null : cur), 150)}
                       placeholder="商品名（入力して商品マスタから選択）"
@@ -1094,6 +1115,13 @@ export default function ReceivingPage() {
                       )
                     })()}
                     {row.productId && <div className="text-[11px] text-emerald-700 mt-0.5">✓ 商品マスタを手動選択済み</div>}
+                    {codeMatchSuspicious(row, existing) && (
+                      <div className="text-[11px] text-red-600 font-bold mt-0.5">
+                        ⚠ 品番で「{existing!.name}」に一致しましたが、商品名が大きく違います。別の商品かもしれません。
+                        <button type="button" onClick={() => updateRow(i, { matchOk: true })} className="ml-1.5 px-1.5 py-0.5 rounded border border-red-300 bg-white text-red-700 hover:bg-red-50">この商品でOK</button>
+                        （違うときは、商品名の欄で、正しい商品を選んでください）
+                      </div>
+                    )}
                     {row.autoPack ? <div className="text-[11px] text-indigo-600 mt-0.5" title="この仕入先の、この商品は、前に、ばらして登録したため、同じ換算を当てました。違う場合は、数量・単価を直してください">⚙ 覚えた換算 ×{row.autoPack}（読取 数量{row.pdfQty}・単価{row.pdfPrice}）</div> : null}
                     {row.pdfName && row.pdfName !== row.productName && <div className="text-[11px] text-gray-400 mt-0.5">読取名: {row.pdfName}</div>}
                     {row.packSize && <div className="text-[11px] text-gray-400 mt-0.5">入数: {row.packSize}</div>}
