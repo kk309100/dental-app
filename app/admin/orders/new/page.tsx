@@ -141,6 +141,8 @@ function NewOrderPage() {
   const [note, setNote] = useState("")
   // 注文番号を手で入れる（本番で受けた注文を、同じ番号で入れ直すときなど）。空欄なら、自動で作る
   const [manualNo, setManualNo] = useState("")
+  // 保存前の確認画面（null = 閉じている。true/false = 「保存して次の注文へ」かどうか）
+  const [confirmNext, setConfirmNext] = useState<boolean | null>(null)
   const [salesRep, setSalesRep] = useState("")
   const [saving, setSaving] = useState(false)
   const [showRecent, setShowRecent] = useState(false)
@@ -589,7 +591,7 @@ function NewOrderPage() {
     else router.push("/admin/orders")
   }
 
-  async function save(next = false) {
+  async function save(next = false, confirmed = false) {
     if (!clinicId) { alert("医院を選択してください"); return }
     const validRows = rows.filter(r => r.product_name && Number(r.quantity) > 0)
     if (validRows.length === 0) { alert("商品を1行以上入力してください"); return }
@@ -599,24 +601,9 @@ function NewOrderPage() {
       const { data: dup } = await supabase.from("orders").select("id").eq("delivery_number", typedNo).limit(1)
       if (dup && dup.length > 0) { alert(`注文番号「${typedNo}」は、すでに使われています。別の番号にするか、空欄（自動）にしてください。`); return }
     }
-    // 保存の前に、内容を見せて、確認する
-    {
-      const NL = String.fromCharCode(10)
-      const clinicName = clinics.find(c => c.id === clinicId)?.name || "(医院)"
-      const zero = validRows.filter(r => !(Number(r.price) > 0)).length
-      const lines = validRows.slice(0, 15).map(r => `・${r.product_name}　${Number(r.quantity)}個 × ${fmtYen(Number(r.price))}`)
-      const more = validRows.length > 15 ? [`　…ほか ${validRows.length - 15}行`] : []
-      const msg = [
-        "この内容で保存しますか？", "",
-        `医院: ${clinicName}`,
-        `注文番号: ${typedNo || "（自動で作ります）"}`,
-        `状態: ${showArrange && status === "注文受付" ? "準備中（受注処理も同時に行います）" : status}`,
-        `商品: ${validRows.length}行　合計 ${fmtYen(total)}`,
-        ...(zero > 0 ? [`⚠ 単価が0円の行が ${zero}行 あります`] : []),
-        "", ...lines, ...more,
-      ].join(NL)
-      if (!confirm(msg)) return
-    }
+    // 保存の前に、入力した内容を、同じ表の形で見せて、確認する（確認の画面で「この内容で保存」を押すと、confirmed=true で、もう一度ここに来る）
+    if (!confirmed) { setConfirmNext(next); return }
+    setConfirmNext(null)
     setSaving(true)
     if (typeof window !== "undefined") localStorage.setItem(SALES_REP_KEY, salesRep)
 
@@ -1122,6 +1109,74 @@ function NewOrderPage() {
           {saving ? "保存中…" : paperMode && status === "納品済み" ? (backfill ? "✓ 登録して次へ" : "✓ 登録して納品書を発行") : "✓ 注文を作成"}
         </button>
       </div>
+
+      {/* 保存前の確認（入力した内容を、同じ表の形で見せる） */}
+      {confirmNext !== null && (() => {
+        const vr = rows.filter(r => r.product_name && Number(r.quantity) > 0)
+        const clinicName = clinics.find(c => c.id === clinicId)?.name || "(医院)"
+        const typed = manualNo.normalize("NFKC").trim().replace(/[ 　\t]+/g, "")
+        const zero = vr.filter(r => !(Number(r.price) > 0)).length
+        const statusText = showArrange && status === "注文受付" ? "準備中（受注処理も同時に行います）" : status
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3" style={{ background: "rgba(0,0,0,0.45)" }}>
+            <div className="bg-white rounded-lg shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col">
+              <div className="px-4 py-3 border-b border-gray-100">
+                <div className="font-bold text-gray-900">この内容で保存しますか？</div>
+              </div>
+              <div className="px-4 py-3 overflow-auto space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">
+                  <div><span className="text-gray-500 mr-2">医院</span><b>{clinicName}</b></div>
+                  <div><span className="text-gray-500 mr-2">注文番号</span><span className="font-mono">{typed || "（自動で作ります）"}</span></div>
+                  <div><span className="text-gray-500 mr-2">状態</span>{statusText}</div>
+                  {salesRep && <div><span className="text-gray-500 mr-2">営業担当</span>{salesRep}</div>}
+                  {paperMode && status === "納品済み" && deliveredDate && <div><span className="text-gray-500 mr-2">納品日</span>{deliveredDate}</div>}
+                </div>
+                <table className="w-full text-sm border border-gray-200">
+                  <thead className="bg-gray-50 text-gray-600 text-xs">
+                    <tr>
+                      <th className="px-2 py-1.5 text-left w-8">#</th>
+                      <th className="px-2 py-1.5 text-left">商品名</th>
+                      <th className="px-2 py-1.5 text-right w-16">数量</th>
+                      <th className="px-2 py-1.5 text-right w-24">単価</th>
+                      <th className="px-2 py-1.5 text-right w-28">小計</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {vr.map((r, i) => {
+                      const p0 = !(Number(r.price) > 0)
+                      return (
+                        <tr key={i} className={"border-t border-gray-100 " + (p0 ? "bg-amber-50" : "")}>
+                          <td className="px-2 py-1.5 text-gray-400">{i + 1}</td>
+                          <td className="px-2 py-1.5">
+                            {r.product_name}
+                            {r.note && r.note.trim() && <div className="text-[11px] text-gray-500">メモ: {r.note}</div>}
+                          </td>
+                          <td className="px-2 py-1.5 text-right tabular-nums">{Number(r.quantity)}</td>
+                          <td className={"px-2 py-1.5 text-right tabular-nums " + (p0 ? "text-amber-700 font-bold" : "")}>{fmtYen(Number(r.price))}</td>
+                          <td className="px-2 py-1.5 text-right tabular-nums font-bold">{fmtYen(Number(r.price) * Number(r.quantity))}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-gray-200 bg-gray-50">
+                      <td colSpan={4} className="px-2 py-2 text-right font-bold">合計（{vr.length}行）</td>
+                      <td className="px-2 py-2 text-right text-base font-bold tabular-nums">{fmtYen(total)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+                {zero > 0 && <p className="text-sm font-bold text-amber-700">⚠ 単価が0円の行が {zero}行 あります（黄色の行）</p>}
+                {note && note.trim() && <div className="text-sm"><span className="text-gray-500 mr-2">メモ</span>{note}</div>}
+              </div>
+              <div className="px-4 py-3 border-t border-gray-100 flex justify-end gap-2">
+                <button onClick={() => setConfirmNext(null)} className="px-4 py-2 text-sm border border-gray-300 rounded-lg bg-white hover:bg-gray-50">戻って直す</button>
+                <button onClick={() => { const n = confirmNext; save(n, true) }} disabled={saving}
+                  className="px-5 py-2 text-sm font-bold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50">この内容で保存</button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
       {/* 商品として登録 モーダル */}
       {reg && (
