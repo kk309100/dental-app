@@ -139,6 +139,8 @@ function NewOrderPage() {
   const [savedMsg, setSavedMsg] = useState("")
   const [deliveredDate, setDeliveredDate] = useState(() => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10))
   const [note, setNote] = useState("")
+  // 注文番号を手で入れる（本番で受けた注文を、同じ番号で入れ直すときなど）。空欄なら、自動で作る
+  const [manualNo, setManualNo] = useState("")
   const [salesRep, setSalesRep] = useState("")
   const [saving, setSaving] = useState(false)
   const [showRecent, setShowRecent] = useState(false)
@@ -492,6 +494,7 @@ function NewOrderPage() {
     if (!confirm("入力中の内容をすべてクリアしますか？")) return
     setRows([{ product_id: null, product_name: "", quantity: 1, price: 0 }])
     setNote("")
+    setManualNo("")
     setStatus("注文受付")
   }
 
@@ -564,6 +567,8 @@ function NewOrderPage() {
       setSavedMsg(`✓ 登録しました：${clinicQuery}／納品日 ${deliveredDate}／${deliveryNumber}${willDeduct ? "（在庫を引きました）" : "（在庫は引いていません）"}`)
       setRows([{ product_id: null, product_name: "", quantity: 1, price: 0 }])
       setNote("")
+    setManualNo("")
+      setManualNo("")
       setSaving(false)
       if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" })
       return
@@ -573,6 +578,8 @@ function NewOrderPage() {
       setSavedMsg(`✓ 保存しました：${clinicQuery}／${deliveryNumber}${extraMsg.replace(/\n/g, "　")}`)
       setRows([{ product_id: null, product_name: "", quantity: 1, price: 0 }])
       setNote("")
+    setManualNo("")
+      setManualNo("")
       setSaving(false)
       if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" })
       return
@@ -586,10 +593,16 @@ function NewOrderPage() {
     if (!clinicId) { alert("医院を選択してください"); return }
     const validRows = rows.filter(r => r.product_name && Number(r.quantity) > 0)
     if (validRows.length === 0) { alert("商品を1行以上入力してください"); return }
+    const typedNo = manualNo.normalize("NFKC").trim().replace(/[ 　\t]+/g, "")
+    if (typedNo) {
+      // 同じ番号の注文が、すでにあれば、止める（納品書・請求書で、二重になるのを防ぐ）
+      const { data: dup } = await supabase.from("orders").select("id").eq("delivery_number", typedNo).limit(1)
+      if (dup && dup.length > 0) { alert(`注文番号「${typedNo}」は、すでに使われています。別の番号にするか、空欄（自動）にしてください。`); return }
+    }
     setSaving(true)
     if (typeof window !== "undefined") localStorage.setItem(SALES_REP_KEY, salesRep)
 
-    const deliveryNumber = await generateDeliveryNumber()
+    const deliveryNumber = typedNo || await generateDeliveryNumber()
     // 保存と同時に受注処理もするとき（紙の登録モードでは使わない）は、準備中で保存する
     const processNow = showArrange && status === "注文受付"
     const orderInsert: Record<string, unknown> = {
@@ -1043,6 +1056,15 @@ function NewOrderPage() {
         <div className="p-2 border-t border-gray-100 bg-gray-50">
           <button onClick={addRow} className="w-full sm:w-auto px-3 py-2 sm:py-1.5 bg-white border border-gray-200 rounded text-sm hover:bg-gray-100">＋ 行を追加</button>
         </div>
+      </div>
+
+      {/* 注文番号（手入力・任意） */}
+      <div className="bg-white rounded-lg p-3" style={{ border: "1px solid #e8eaed" }}>
+        <label className="text-xs font-bold text-gray-700">注文番号（空欄なら、自動で作ります）</label>
+        <input value={manualNo} onChange={e => setManualNo(e.target.value)}
+          placeholder="例: DN-20261201-0014-117（本番の番号を、そのまま使うとき）"
+          className="mt-1 w-full sm:w-96 px-3 py-2 border border-gray-200 rounded text-sm bg-white font-mono" />
+        <p className="text-[11px] text-gray-500 mt-1">同じ番号が、すでにあるときは、保存の前に、お知らせして止めます。</p>
       </div>
 
       {/* メモ */}
