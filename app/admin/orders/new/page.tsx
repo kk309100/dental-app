@@ -599,6 +599,24 @@ function NewOrderPage() {
       const { data: dup } = await supabase.from("orders").select("id").eq("delivery_number", typedNo).limit(1)
       if (dup && dup.length > 0) { alert(`注文番号「${typedNo}」は、すでに使われています。別の番号にするか、空欄（自動）にしてください。`); return }
     }
+    // 保存の前に、内容を見せて、確認する
+    {
+      const NL = String.fromCharCode(10)
+      const clinicName = clinics.find(c => c.id === clinicId)?.name || "(医院)"
+      const zero = validRows.filter(r => !(Number(r.price) > 0)).length
+      const lines = validRows.slice(0, 15).map(r => `・${r.product_name}　${Number(r.quantity)}個 × ${fmtYen(Number(r.price))}`)
+      const more = validRows.length > 15 ? [`　…ほか ${validRows.length - 15}行`] : []
+      const msg = [
+        "この内容で保存しますか？", "",
+        `医院: ${clinicName}`,
+        `注文番号: ${typedNo || "（自動で作ります）"}`,
+        `状態: ${showArrange && status === "注文受付" ? "準備中（受注処理も同時に行います）" : status}`,
+        `商品: ${validRows.length}行　合計 ${fmtYen(total)}`,
+        ...(zero > 0 ? [`⚠ 単価が0円の行が ${zero}行 あります`] : []),
+        "", ...lines, ...more,
+      ].join(NL)
+      if (!confirm(msg)) return
+    }
     setSaving(true)
     if (typeof window !== "undefined") localStorage.setItem(SALES_REP_KEY, salesRep)
 
