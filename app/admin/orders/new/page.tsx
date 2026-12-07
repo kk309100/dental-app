@@ -167,7 +167,7 @@ function NewOrderPage() {
   useEffect(() => {
     (async () => {
       const [c, cp] = await Promise.all([
-        supabase.from("clinics").select("id,name,corporate_name,clinic_code,price_mode,price_rate").order("name").limit(50000),
+        (async () => { const r = await supabase.from("clinics").select("id,name,corporate_name,clinic_code,price_mode,price_rate").order("name").limit(50000); return r.error ? await supabase.from("clinics").select("id,name,corporate_name,clinic_code").order("name").limit(50000) : r })(),   // 価格の決め方の欄が、まだ無いデータベースでも、医院を読めるように
         fetchAllClinicPrices(),  // 医院別価格マスタ
       ])
       const p: Product[] = []   // 商品は読み込まない（検索で取得し、products に溜める）

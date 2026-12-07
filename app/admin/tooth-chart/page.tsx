@@ -68,7 +68,7 @@ export default function ToothChartPage() {
     const [t, p, c, cp] = await Promise.all([
       supabase.from("tooth_chart_templates").select("*").order("created_at", { ascending: false }),
       fetchAllRows("products", "id,name,product_code,price,cost", (q: any) => q.order("name")),
-      supabase.from("clinics").select("id,name,corporate_name,clinic_code,price_mode,price_rate").order("name").limit(50000),
+      (async () => { const r = await supabase.from("clinics").select("id,name,corporate_name,clinic_code,price_mode,price_rate").order("name").limit(50000); return r.error ? await supabase.from("clinics").select("id,name,corporate_name,clinic_code").order("name").limit(50000) : r })(),   // 価格の決め方の欄が、まだ無いデータベースでも、医院を読めるように
       fetchAllClinicPrices(),
     ])
     setClinicPrices(cp as ClinicPrice[])

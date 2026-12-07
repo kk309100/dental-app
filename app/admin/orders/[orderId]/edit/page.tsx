@@ -114,7 +114,8 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
     setOriginal(its)
     setLines(its.map(it => ({ key: nextKey(), id: it.id, product_id: it.product_id, product_name: it.product_name || "", quantity: String(it.quantity ?? ""), price: String(it.price ?? ""), delivered: Number(it.delivered_quantity || 0), note: it.note || "", lot: it.lot_number || "" })))
     if ((o as Order).clinic_id) {
-      const { data: c } = await supabase.from("clinics").select("name,price_mode,price_rate").eq("id", (o as Order).clinic_id).single()
+      let { data: c, error: ce } = await supabase.from("clinics").select("name,price_mode,price_rate").eq("id", (o as Order).clinic_id).single()
+      if (ce) c = (await supabase.from("clinics").select("name").eq("id", (o as Order).clinic_id).single()).data as typeof c   // 価格の決め方の欄が、まだ無いデータベースでも、医院名を読めるように
       setClinicName((c as { name?: string } | null)?.name || "")
       setPriceRule({ price_mode: (c as { price_mode?: string | null } | null)?.price_mode ?? null, price_rate: (c as { price_rate?: number | null } | null)?.price_rate ?? null })
       const { data: cps } = await supabase.from("clinic_prices").select("product_id,unit_price").eq("clinic_id", (o as Order).clinic_id)
