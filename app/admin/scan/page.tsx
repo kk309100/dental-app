@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode"
+import { applyProductSearch } from "@/lib/product-search"
 import { supabase } from "@/lib/supabase"
 import { playBeep } from "@/lib/beep"
 import { fmtYen } from "@/lib/invoice"
@@ -118,8 +119,7 @@ export default function AdminScanPage() {
     if (!q) return
     const exact = await findProducts(q)
     if (exact.length > 0) { setResults(exact); return }
-    const { data } = await supabase.from("products").select(COLS)
-      .or(`name.ilike.%${q}%,product_code.ilike.%${q}%`).order("name").limit(20)
+    const { data } = await applyProductSearch(supabase.from("products").select(COLS), manual).order("name").limit(20)
     setResults((data as Product[]) || [])
   }
 

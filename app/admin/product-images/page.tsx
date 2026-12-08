@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState, useCallback } from "react"
+import { applyProductSearch } from "@/lib/product-search"
 import { supabase } from "@/lib/supabase"
 
 // ── 型 ───────────────────────────────────────────────
@@ -101,10 +102,9 @@ export default function ProductImagesPage() {
     if (!q.trim()) { loadProducts(); return }
     setLoadingProducts(true)
     // 画像未登録商品を名前で検索（全商品対象）
-    const { data } = await supabase
+    const { data } = await applyProductSearch(supabase
       .from("products")
-      .select("id, name, manufacturer, image_url")
-      .ilike("name", `%${q.trim()}%`)
+      .select("id, name, manufacturer, image_url"), q)
       .order("manufacturer", { ascending: true })
       .order("name", { ascending: true })
       .limit(100)
@@ -209,7 +209,7 @@ export default function ProductImagesPage() {
       .order("manufacturer", { ascending: true })
       .order("name", { ascending: true })
     if (q.trim()) {
-      query = query.ilike("name", `%${q.trim()}%`)
+      query = applyProductSearch(query, q)
     } else {
       query = query.limit(200)
     }

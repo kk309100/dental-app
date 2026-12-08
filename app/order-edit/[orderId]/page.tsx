@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
+import { applyProductSearch } from "@/lib/product-search"
 import { supabase } from "@/lib/supabase"
 import { ChevronLeft, Minus, Plus, Trash2, Package, ShoppingCart } from "lucide-react"
 
@@ -160,9 +161,8 @@ export default function OrderEditPage() {
     if (!swapItemId || q.length < 1) { setSwapResults([]); return }
     const t = setTimeout(async () => {
       setSwapSearching(true)
-      const { data } = await supabase.from("products")
-        .select("id,name,product_code,manufacturer,price")
-        .or(`name.ilike.%${q}%,product_code.ilike.%${q}%`)
+      const { data } = await applyProductSearch(supabase.from("products")
+        .select("id,name,product_code,manufacturer,price"), swapQuery)
         .order("name").limit(20)
       setSwapResults(data || [])
       setSwapSearching(false)

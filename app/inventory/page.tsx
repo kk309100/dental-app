@@ -2,6 +2,7 @@
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
 import { romajiAlt } from "@/lib/romaji"
+import { applyProductSearch } from "@/lib/product-search"
 import { supabase, fetchAll as fetchAllRows } from "@/lib/supabase"
 import { parseDbDate } from "@/lib/invoice"
 import { Html5Qrcode } from "html5-qrcode"
@@ -609,12 +610,9 @@ export default function ClinicInventoryPage() {
 
   async function searchProducts(q: string) {
     if (!q.trim() || q.length < 1) { setProductSuggestions([]); setShowSuggestions(false); return }
-    const variants = normalizeQuery(q.trim())
-    const orFilter = variants.map(v => `name.ilike.%${v}%`).join(",")
-    const { data } = await supabase.from("products")
-      .select("id,name,manufacturer")
-      .or(orFilter)
-      .limit(10)
+    const { data } = await applyProductSearch(supabase.from("products")
+      .select("id,name,manufacturer"), q)
+      .order("name").limit(10)
     setProductSuggestions((data as any[]) || [])
     setShowSuggestions(true)
   }
