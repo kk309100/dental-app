@@ -315,7 +315,7 @@ function NewOrderPage() {
     if (!searchActive) return
     const seq = ++searchSeq.current
     const t = setTimeout(async () => {
-      const tokens = nfkc(productSearch).split(/\s+/).map(x => x.replace(/%/g, "")).filter(Boolean)   // 括弧は商品名・検索用の列に残っているので消さない
+      const tokens = nfkc(productSearch).split(/\s+/).map(x => x.replace(/[%_]/g, "_")).filter(Boolean)   // 括弧は商品名・検索用の列に残っているので消さない
       let data: Product[] | null = null
       if (tokens.length === 0) {
         // 入力が無いときは、自社管理の商品を先頭に、名前順で50件
