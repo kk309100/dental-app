@@ -141,6 +141,32 @@ function NewOrderPage() {
   const [note, setNote] = useState("")
   // 注文番号を手で入れる（本番で受けた注文を、同じ番号で入れ直すときなど）。空欄なら、自動で作る
   const [manualNo, setManualNo] = useState("")
+  const [prodLoading, setProdLoading] = useState(false)
+  // 本番の注文番号から、明細を読み込んで行に入れる
+  async function loadFromProd() {
+    const no = manualNo.normalize("NFKC").trim().replace(/[ 　\t]+/g, "")
+    if (!no) return
+    const hasRows = rows.some(r => r.product_name)
+    if (hasRows && !confirm("いま入っている行を、本番の注文の明細で置き換えます。よろしいですか？")) return
+    setProdLoading(true)
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const res = await fetch(`/api/admin/prod-order?no=${encodeURIComponent(no)}`, { headers: { Authorization: `Bearer ${session?.access_token ?? ""}` } })
+      const j = await res.json()
+      if (!res.ok) { alert(j.error || "読み込みに失敗しました"); return }
+      const got = (j.rows || []) as Row[]
+      if (got.length === 0) { alert("本番の注文に、明細がありません"); return }
+      setManualNo(no)
+      setRows(got.map(r => ({ product_id: r.product_id, product_name: r.product_name, quantity: Number(r.quantity) || 1, price: Number(r.price) || 0, note: r.note })))
+      if (j.clinicId && !clinicId) { setClinicId(j.clinicId); setClinicQuery(j.clinicName || "") }
+      if (j.note && !note) setNote(j.note)
+      const missing = got.filter(r => !r.product_id).map(r => r.product_name)
+      const msgs = [`${got.length}行を読み込みました。`]
+      if (j.clinicName && !j.clinicId) msgs.push(`医院「${j.clinicName}」は、箱で見つからなかったので、選んでください。`)
+      if (missing.length) msgs.push(`箱の商品に結び付けられなかった行があります（名前だけ入っています）: ${missing.join("、")}`)
+      alert(msgs.join(" / "))
+    } finally { setProdLoading(false) }
+  }
   // 保存前の確認画面（null = 閉じている。true/false = 「保存して次の注文へ」かどうか）
   const [confirmNext, setConfirmNext] = useState<boolean | null>(null)
   const [salesRep, setSalesRep] = useState("")
@@ -1083,7 +1109,11 @@ function NewOrderPage() {
         <input value={manualNo} onChange={e => setManualNo(e.target.value)}
           placeholder="例: DN-20261201-0014-117（本番の番号を、そのまま使うとき）"
           className="mt-1 w-full sm:w-96 px-3 py-2 border border-gray-200 rounded text-sm bg-white font-mono" />
-        <p className="text-[11px] text-gray-500 mt-1">同じ番号が、すでにあるときは、保存の前に、お知らせして止めます。</p>
+        <button type="button" onClick={loadFromProd} disabled={prodLoading || !manualNo.trim()}
+          className="mt-1 sm:ml-2 px-3 py-2 rounded text-sm font-bold text-white disabled:opacity-40" style={{ background: "#2563eb" }}>
+          {prodLoading ? "読み込み中…" : "確認（本番の明細を読み込む）"}
+        </button>
+        <p className="text-[11px] text-gray-500 mt-1">同じ番号が、すでにあるときは、保存の前に、お知らせして止めます。「確認」を押すと、本番の同じ番号の注文の商品・数量・単価を、行に入れます（本番は読むだけです）。</p>
       </div>
 
       {/* メモ */}
