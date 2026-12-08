@@ -131,7 +131,7 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
     const my = ++seq.current
     const t = setTimeout(async () => {
       let qb = supabase.from("products").select("id,name,product_code,price,cost,stock_managed")
-      for (const tk of q.split(/\s+/).filter(Boolean).map(x => x.replace(/%/g, ""))) qb = qb.ilike("search_key", `%${kata(tk)}%`)
+      for (const tk of q.split(/\s+/).filter(Boolean).map(x => x.replace(/[%_]/g, "_"))) qb = qb.ilike("search_key", `%${kata(tk)}%`)
       const r = await qb.order("name").limit(8)
       if (my === seq.current) setHits((r.data as PHit[]) || [])
     }, 200)
