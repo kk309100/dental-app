@@ -327,11 +327,25 @@ function NewOrderPage() {
         const r = await q.order("name").limit(50)
         if (!r.error) {
           data = r.data as Product[]
+          // 数字で始まる検索は、コードの数字にも広く当たって50件からこぼれやすいので、名前・コードが「その文字で始まる」商品を先頭に足す
+          if (/^[0-9]/.test(tokens[0])) {
+            const head = tokens[0].replace(/[,()*]/g, "")
+            const rp = await supabase.from("products").select(PCOLS).or(`name.ilike.${head}*,product_code.ilike.${head}*`).order("name").limit(50)
+            if (!rp.error && rp.data?.length) {
+              const rest = tokens.slice(1).map(tk => kata(tk).toLowerCase())
+              const pre = (rp.data as Product[]).filter(x => {
+                const key = kata(nfkc(`${x.name} ${x.product_code ?? ""} ${x.manufacturer ?? ""}`)).toLowerCase().replace(/\s+/g, "")
+                return rest.every(tk => key.includes(tk))
+              })
+              const ids = new Set(pre.map(x => x.id))
+              data = [...pre, ...data.filter(x => !ids.has(x.id))].slice(0, 50)
+            }
+          }
           // 日本語入力に切り替えず、ローマ字（wantafuto など）で打った場合も探せるように、カタカナに直した検索も行って足す
           const alt = tokens.map(tk => romajiToKatakana(tk) ?? tk)
           if (alt.some((x, i) => x !== tokens[i])) {
             let q2 = supabase.from("products").select(PCOLS)
-            for (const tk of alt) q2 = q2.ilike("search_key", `%${kata(tk).replace(/s+/g, "")}%`)
+            for (const tk of alt) q2 = q2.ilike("search_key", `%${kata(tk).replace(/\s+/g, "")}%`)
             const r2 = await q2.order("name").limit(50)
             if (!r2.error && r2.data?.length) {
               const have = new Set(data.map(x => x.id))
