@@ -49,6 +49,8 @@ export default function POPage({ params }: { params: Promise<{ poId: string }> }
   const [allSuppliers, setAllSuppliers] = useState<SupplierOption[]>([])
   const [savingField, setSavingField] = useState<string | null>(null)
   const [clinicCodeByName, setClinicCodeByName] = useState<Map<string, string>>(new Map())
+  // 歯式図の注文から来た行の、医院の連絡先（納品先として発注書に載せる）
+  const [toothClinics, setToothClinics] = useState<{ name: string; address: string; phone: string }[]>([])
   const [manufacturerByProduct, setManufacturerByProduct] = useState<Map<string, string>>(new Map())
   const [allProducts, setAllProducts] = useState<ProductOption[]>([])
   const [productQuery, setProductQuery] = useState<Record<string, string>>({})
@@ -64,6 +66,7 @@ export default function POPage({ params }: { params: Promise<{ poId: string }> }
     const { data: it } = await supabase.from("purchase_order_items").select("*").eq("purchase_order_id", poId)
     const itemsData = (it as Item[]) || []
     setItems(itemsData)
+    loadToothClinics(itemsData).catch(() => setToothClinics([]))
     const productIds = itemsData.map(i => i.product_id).filter((id): id is string => !!id)
     if (productIds.length > 0) {
       const { data: prods } = await supabase.from("products").select("id,manufacturer").in("id", productIds)
@@ -108,6 +111,19 @@ export default function POPage({ params }: { params: Promise<{ poId: string }> }
     await supabase.from("purchase_order_items").update(patch).eq("id", itemId)
     await fetchData({ silent: true })
     setSavingField(null)
+  }
+
+  async function loadToothClinics(itemsData: Item[]) {
+    const oiIds = Array.from(new Set(itemsData.map(i => (i as any).source_order_item_id).filter(Boolean))) as string[]
+    if (oiIds.length === 0) { setToothClinics([]); return }
+    const { data: ois } = await supabase.from("order_items").select("order_id").in("id", oiIds)
+    const orderIds = Array.from(new Set((ois || []).map((x: any) => x.order_id).filter(Boolean)))
+    if (orderIds.length === 0) { setToothClinics([]); return }
+    const { data: ords } = await supabase.from("orders").select("clinic_id,note").in("id", orderIds)
+    const clinicIds = Array.from(new Set((ords || []).filter((o: any) => String(o.note || "").startsWith("歯式図から作成") && o.clinic_id).map((o: any) => o.clinic_id)))
+    if (clinicIds.length === 0) { setToothClinics([]); return }
+    const { data: cls } = await supabase.from("clinics").select("*").in("id", clinicIds)
+    setToothClinics((cls || []).map((c: any) => ({ name: String(c.name || ""), address: [c.postal_code ? "〒" + c.postal_code : "", c.address || ""].filter(Boolean).join(" "), phone: String(c.phone || "") })))
   }
 
   // 明細のnote「[医院名] 注文 xxxxxxxx」の医院名部分を、印刷時だけ医院コードに置き換える
@@ -268,6 +284,7 @@ export default function POPage({ params }: { params: Promise<{ poId: string }> }
     })
     lines.push("")
     lines.push("※ 単価・金額は貴社見積書にてご確認ください。")
+    for (const c of toothClinics) { lines.push(""); lines.push(`【納品先（歯式図の注文）】 ${c.name}`); if (c.address) lines.push(`  住所: ${c.address}`); if (c.phone) lines.push(`  TEL: ${c.phone}`) }
     if (po.note) { lines.push(""); lines.push(`備考: ${po.note}`) }
     lines.push("")
     lines.push("────────────────────")
@@ -636,6 +653,14 @@ ALTER TABLE IF EXISTS product_suppliers DISABLE ROW LEVEL SECURITY;`}</pre>
             <button onClick={async () => { await clearPoChanged(po.id); await fetchData({ silent: true }) }} className="text-xs px-3 py-1 mt-2 bg-white border border-amber-300 rounded hover:bg-amber-50">仕入先に連絡した（印を消す）</button>
           </div>
         )}
+
+        {toothClinics.map(c => (
+          <div key={c.name} style={{ marginTop: 16, padding: 10, border: "1px solid #d1d5db", borderRadius: 4, fontSize: 12, color: "#333" }}>
+            <div style={{ fontWeight: 700 }}>納品先（歯式図の注文）: {c.name}</div>
+            {c.address && <div>住所: {c.address}</div>}
+            {c.phone && <div>TEL: {c.phone}</div>}
+          </div>
+        ))}
 
         {po.note && (
           <div style={{ marginTop: 16, padding: 10, background: "#f9fafb", borderRadius: 4, fontSize: 11, color: "#555" }}>
