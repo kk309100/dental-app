@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { remainingNeed, allocateStockToWaitingOrders } from "@/lib/order-stock"
+import SupplierSearchSelect from "../_components/SupplierSearchSelect"
 import { supabase, fetchAll } from "@/lib/supabase"
 import { fmtYen, ymd, parseDbDate } from "@/lib/invoice"
 
@@ -1023,10 +1024,7 @@ export default function ReceivingPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div>
             <label className="block text-[12px] text-gray-500 mb-0.5 font-bold">仕入先</label>
-            <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} className="w-full px-2 py-1.5 border border-gray-200 rounded text-sm bg-white">
-              <option value="">— 仕入先を選択 —</option>
-              {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}{s.maker_name ? ` (${s.maker_name})` : ""}</option>)}
-            </select>
+            <SupplierSearchSelect suppliers={suppliers} value={supplierId} onChange={setSupplierId} />
             {supplierId && (
               <p className="text-[11px] text-gray-400 mt-0.5" title="仕入登録を確定するたびに、この仕入先の表記と商品の組を覚えます。次回から、突き合わせの最優先で使います">🧠 この仕入先で覚えた記録: {aliasMap.size}件{rows.some(r => r.pdfName) ? `（いまの読み込み: ${rows.filter(r => r.pdfName && learnedProduct(r)).length}/${rows.filter(r => r.pdfName).length}行が、覚えた記録で一致）` : ""}</p>
             )}
