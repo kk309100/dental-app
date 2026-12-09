@@ -9,6 +9,7 @@ import { romajiAlt } from "@/lib/romaji"
 import { clearPoChanged } from "@/lib/po-change-log"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { toothClinicsByPo } from "@/lib/po-tooth-clinics"
 import { supabase, fetchAll } from "@/lib/supabase"
 import { fmtYen, parseDbDate } from "@/lib/invoice"
 import { COMPANY } from "@/lib/company"
@@ -114,16 +115,8 @@ export default function POPage({ params }: { params: Promise<{ poId: string }> }
   }
 
   async function loadToothClinics(itemsData: Item[]) {
-    const oiIds = Array.from(new Set(itemsData.map(i => (i as any).source_order_item_id).filter(Boolean))) as string[]
-    if (oiIds.length === 0) { setToothClinics([]); return }
-    const { data: ois } = await supabase.from("order_items").select("order_id").in("id", oiIds)
-    const orderIds = Array.from(new Set((ois || []).map((x: any) => x.order_id).filter(Boolean)))
-    if (orderIds.length === 0) { setToothClinics([]); return }
-    const { data: ords } = await supabase.from("orders").select("clinic_id,note").in("id", orderIds)
-    const clinicIds = Array.from(new Set((ords || []).filter((o: any) => String(o.note || "").startsWith("歯式図から作成") && o.clinic_id).map((o: any) => o.clinic_id)))
-    if (clinicIds.length === 0) { setToothClinics([]); return }
-    const { data: cls } = await supabase.from("clinics").select("*").in("id", clinicIds)
-    setToothClinics((cls || []).map((c: any) => ({ name: String(c.name || ""), address: [c.postal_code ? "〒" + c.postal_code : "", c.address || ""].filter(Boolean).join(" "), phone: String(c.phone || "") })))
+    const m = await toothClinicsByPo(itemsData as any)
+    setToothClinics(m.get(poId) || [])
   }
 
   // 明細のnote「[医院名] 注文 xxxxxxxx」の医院名部分を、印刷時だけ医院コードに置き換える

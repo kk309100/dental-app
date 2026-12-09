@@ -1,6 +1,7 @@
 "use client"
 
 import { Suspense, useEffect, useState } from "react"
+import { toothClinicsByPo, type ToothClinic } from "@/lib/po-tooth-clinics"
 import { useSearchParams } from "next/navigation"
 import { supabase } from "@/lib/supabase"
 import { parseDbDate } from "@/lib/invoice"
@@ -40,6 +41,7 @@ function BulkPrint() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [clinicCodeByName, setClinicCodeByName] = useState<Map<string, string>>(new Map())
   const [manufacturerByProduct, setManufacturerByProduct] = useState<Map<string, string>>(new Map())
+  const [toothClinics, setToothClinics] = useState<Map<string, ToothClinic[]>>(new Map())
 
   useEffect(() => {
     if (ids.length === 0) return
@@ -66,6 +68,8 @@ function BulkPrint() {
         ;(prods || []).forEach((pr: any) => { if (pr.manufacturer) mMap.set(pr.id, pr.manufacturer) })
         if (!cancelled) setManufacturerByProduct(mMap)
       }
+      // 歯式図の注文の納品先（医院の住所・電話）。読めなくても印刷は止めない
+      try { const tc = await toothClinicsByPo(itemsData as any); if (!cancelled) setToothClinics(tc) } catch { /* 表示しないだけ */ }
       printTimer = setTimeout(() => { if (!cancelled) window.print() }, 800)
     })
     return () => {
@@ -183,6 +187,13 @@ function BulkPrint() {
               {pi === pages.length - 1 && (
                 <>
                   <p style={{ fontSize: 11, margin: "8px 0 0" }}>※ 単価・金額は貴社見積書にてご確認ください。</p>
+                  {(toothClinics.get(po.id) || []).map(c => (
+                    <div key={c.name} style={{ marginTop: 8, padding: "2mm 3mm", border: "1px solid #333", fontSize: 11 }}>
+                      <div style={{ fontWeight: 700 }}>納品先（歯式図の注文）: {c.name}</div>
+                      {c.address && <div>住所: {c.address}</div>}
+                      {c.phone && <div>TEL: {c.phone}</div>}
+                    </div>
+                  ))}
                   {po.note && (
                     <div className="gt" style={{ gridTemplateColumns: "9% 1fr", marginTop: 8 }}>
                       <div className="remark-h">備<br />考</div>
