@@ -19,7 +19,6 @@ import { supabase, fetchAll as fetchAllRows } from "@/lib/supabase"
 import { fmtYen } from "@/lib/invoice"
 import { bulkUpsertClinicPrices, defaultSellPrice, fetchAllClinicPrices, makeClinicPriceMap, clinicPriceKey, type ClinicPrice } from "@/lib/pricing"
 import { poolFromOrders } from "@/lib/po-pool"
-import { reserveOrderStock } from "@/lib/order-stock"
 
 type Clinic = { id: string; name: string; corporate_name?: string | null; clinic_code?: string | null; price_mode?: string | null; price_rate?: number | null }
 type Product = { id: string; name: string; product_code: string | null; price: number | null; cost?: number | null }
@@ -262,8 +261,8 @@ export default function ToothChartPage() {
       if (poolNow) {
         try {
           await supabase.from("orders").update({ status: "準備中" }).eq("id", order.id)
-          const r = await poolFromOrders([order.id])
-          await reserveOrderStock(order.id, "歯式図の注文（在庫を確保）")   // 発注の判断（上）のあとで、足りる行を在庫から引く
+          // 歯式図の注文は、在庫の数に関係なく、注文数をそのまま発注する（在庫からは引かない）
+          const r = await poolFromOrders([order.id], undefined, undefined, true)
           const added = r.pos.reduce((t, p) => t + p.added_items, 0)
           const NL = String.fromCharCode(10)
           const noSup = r.skippedNoSupplier > 0 ? `仕入先が決まらない ${r.skippedNoSupplier}品は、注文一覧の「プール」から、仕入先を選んでください` : ""

@@ -159,6 +159,7 @@ export async function poolFromOrders(
   orderIds: string[],
   fallbackSupplierId?: string,
   excludeOrderItemIds?: Set<string>,
+  ignoreStock = false,   // true: 在庫を見ずに、注文数をそのまま発注する（歯式図の注文）
 ): Promise<PoolResult & { skippedNoSupplier: number; skippedNoShortage: number; productsNeedingSupplier: PoolItem[] }> {
   // 1. データ取得
   // products は件数が多い（1万件超）ため、Supabase既定の1000件上限に引っかからないよう fetchAll でページング取得する
@@ -253,7 +254,7 @@ export async function poolFromOrders(
     const stockOrderClinic = isStockOrderClinic(clinicRowById.get((orderById.get(oi.order_id) as any)?.clinic_id))
     // 受注処理で、すでに在庫から引いてある分は、不足ではない（在庫の数に、引いた後の数が出ているため）
     const alreadyDeducted = Math.min(Number(oi.stock_deducted || 0), orderQty)
-    const shortBy = stockOrderClinic ? orderQty : (orderQty - alreadyDeducted) - Math.max(0, stock)
+    const shortBy = (stockOrderClinic || ignoreStock) ? orderQty : (orderQty - alreadyDeducted) - Math.max(0, stock)
     if (shortBy <= 0) { skippedNoShortage++; continue }
 
     // 仕入先決定: default_supplier_id > 過去履歴 > fallbackSupplierId
