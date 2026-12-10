@@ -46,7 +46,7 @@ export default function AdminHomePage() {
   const flow: ButtonItem[] = [
     { href: "/admin/order-easy",               label: "① 新規注文",   desc: "注文を入力する",               icon: Ic.order,    color: "#ea580c" },
     { href: "/admin/orders/process",           label: "② 受注処理",   desc: "新着注文の確認→在庫振り分け", icon: Ic.order,    color: "#2563eb", badge: badges.newOrders || undefined, badgeLabel: "新着" },
-    { href: "/admin/purchase-orders/pool",     label: "③ 発注プール", desc: "不足分を仕入先ごとにまとめる", icon: Ic.purchase, color: "#d97706" },
+    { href: "/admin/pool-easy",     label: "③ 発注プール", desc: "不足分を仕入先ごとにまとめる", icon: Ic.purchase, color: "#d97706" },
     { href: "/admin/purchase-easy",          label: "④ 発注",       desc: "仕入先へ発注書を作成",         icon: Ic.truck,    color: "#0891b2" },
     { href: "/admin/receiving-easy",        label: "⑤ 入荷処理",   desc: "発注商品が届いたらチェック",   icon: Ic.purchase, color: "#7c3aed" },
     { href: "/admin/delivery-easy",            label: "⑥ 医院納品",   desc: "医院へ出荷・納品書発行",       icon: Ic.doc,      color: "#059669", badge: badges.undeliveredCount || undefined, badgeLabel: "未納品" },

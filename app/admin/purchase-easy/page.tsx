@@ -120,7 +120,7 @@ export default function EasyPurchasePage() {
             <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 space-y-2">
               <p className="text-lg font-bold">先に、仕入先を選んでください</p>
               <SupplierSearchSelect suppliers={suppliers} value="" onChange={chooseSupplier} />
-              <p className="text-sm text-gray-600">商品ごとに仕入先が違うときは、<Link href="/admin/purchase-orders/pool" className="underline">発注プール</Link> で分けてください。</p>
+              <p className="text-sm text-gray-600">商品ごとに仕入先が違うときは、<Link href="/admin/pool-easy" className="underline">かんたん発注プール</Link> で分けてください。</p>
             </div>
           )}
 

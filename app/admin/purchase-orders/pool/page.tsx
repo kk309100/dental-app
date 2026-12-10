@@ -238,6 +238,7 @@ export default function POPoolPage() {
           </span>
         </h1>
         <div className="flex items-center gap-2">
+          <Link href="/admin/pool-easy" className="px-3 py-1.5 rounded text-sm font-bold text-emerald-700 border-2 border-emerald-600 bg-white hover:bg-emerald-50">かんたん画面にする</Link>
           <Link href="/admin/purchase-orders" className="text-xs text-gray-500 underline">← 発注書一覧</Link>
           {pos.filter(p => p.supplier_id).length > 0 && (
             <button
