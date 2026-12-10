@@ -35,6 +35,9 @@ const deductOf = (qty: number, delivered: number) => Math.max(0, qty - Math.min(
 export default function DeliveryEditPage({ params }: { params: Promise<{ orderId: string }> }) {
   const { orderId } = use(params)
   const router = useRouter()
+  // かんたん納品から来たときは、保存・キャンセルのあと、かんたん納品の同じ医院に戻る
+  const [backTo, setBackTo] = useState("/admin/orders")
+  useEffect(() => { const c = new URLSearchParams(window.location.search).get("easy"); if (c) setBackTo(`/admin/delivery-easy?clinic=${encodeURIComponent(c)}`) }, [])
   const [order, setOrder] = useState<Order | null>(null)
   const [clinicName, setClinicName] = useState("")
   const [lines, setLines] = useState<Line[]>([])
@@ -171,7 +174,7 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
       await logOp("注文を削除（編集画面で明細が0行）", { entity: "order", id: order.id, detail: { delivery_number: order.delivery_number, clinic: clinicName, before: original.map(o => ({ name: o.product_name, qty: o.quantity })) } })
       const poNotes = await applyPoDetach(poPlan, "注文の削除")
       if (poNotes.length) alert("注文を削除しました。\n発注書について、確認してください:\n" + poNotes.join("\n"))
-      router.push("/admin/orders")
+      router.push(backTo)
     } finally { setSaving(false) }
   }
 
@@ -396,7 +399,7 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
         return
       }
       if (poNotes.length) alert("注文を保存しました。\n発注書について、確認してください:\n" + poNotes.join("\n"))
-      router.push("/admin/orders")
+      router.push(backTo)
     } catch (e) {
       setError((e as Error).message)
       setSaving(false)
@@ -436,7 +439,7 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
     const after = poFix.after
     setPoFix(null)
     if (after) setPostAdd(after)
-    else router.push("/admin/orders")
+    else router.push(backTo)
   }
 
   async function submitPostAdd() {
@@ -451,7 +454,7 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
     }
     setPostBusy(false)
     if (errs.length) { alert("入れられなかった商品があります:\n" + errs.join("\n")); return }
-    router.push("/admin/orders")
+    router.push(backTo)
   }
 
   if (loading) return <p className="text-gray-400 text-center py-12">読み込み中…</p>
@@ -460,7 +463,7 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
   return (
     <div className="max-w-5xl mx-auto space-y-3">
       <div className="flex items-center flex-wrap gap-2">
-        <Link href="/admin/orders" className="px-3 py-1.5 border border-gray-200 rounded text-sm bg-white hover:bg-gray-50">← 注文管理</Link>
+        <Link href={backTo} className="px-3 py-1.5 border border-gray-200 rounded text-sm bg-white hover:bg-gray-50">{backTo === "/admin/orders" ? "← 注文管理" : "← かんたん納品"}</Link>
         <h1 className="font-bold text-gray-900" style={{ fontSize: 20 }}>注文の編集</h1>
         <span className="text-sm text-gray-500 font-mono">{order.delivery_number}</span>
         <span className="text-sm text-gray-700">{clinicName}</span>
@@ -553,7 +556,7 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
       </div>
 
       <div className="flex justify-end gap-2 sticky bottom-2">
-        <Link href="/admin/orders" className="px-4 py-2 text-sm text-gray-600 bg-white border border-gray-200 rounded hover:bg-gray-50">キャンセル</Link>
+        <Link href={backTo} className="px-4 py-2 text-sm text-gray-600 bg-white border border-gray-200 rounded hover:bg-gray-50">キャンセル</Link>
         <button onClick={save} disabled={saving} className="px-5 py-2 text-sm font-bold bg-blue-600 text-white rounded hover:bg-blue-700 disabled:bg-gray-300">{saving ? "保存中…" : "✓ 保存"}</button>
       </div>
 
@@ -575,7 +578,7 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
               </tbody>
             </table>
             <div className="flex justify-end gap-2">
-              <button onClick={() => { const after = poFix.after; setPoFix(null); if (after) setPostAdd(after); else router.push("/admin/orders") }} disabled={postBusy} className="px-4 py-2 text-sm text-gray-600 bg-white border border-gray-200 rounded hover:bg-gray-50">直さない</button>
+              <button onClick={() => { const after = poFix.after; setPoFix(null); if (after) setPostAdd(after); else router.push(backTo) }} disabled={postBusy} className="px-4 py-2 text-sm text-gray-600 bg-white border border-gray-200 rounded hover:bg-gray-50">直さない</button>
               <button onClick={submitPoFix} disabled={postBusy} className="px-5 py-2 text-sm font-bold bg-blue-600 text-white rounded hover:bg-blue-700 disabled:bg-gray-300">{postBusy ? "処理中…" : "発注書も直す"}</button>
             </div>
           </div>
@@ -602,7 +605,7 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
             </table>
             <p className="text-[11px] text-gray-500">初めに入っている数は、「注文数 − 在庫」（足りない分）です。</p>
             <div className="flex justify-end gap-2">
-              <button onClick={() => router.push("/admin/orders")} disabled={postBusy} className="px-4 py-2 text-sm text-gray-600 bg-white border border-gray-200 rounded hover:bg-gray-50">発注しない</button>
+              <button onClick={() => router.push(backTo)} disabled={postBusy} className="px-4 py-2 text-sm text-gray-600 bg-white border border-gray-200 rounded hover:bg-gray-50">発注しない</button>
               <button onClick={submitPostAdd} disabled={postBusy} className="px-5 py-2 text-sm font-bold bg-blue-600 text-white rounded hover:bg-blue-700 disabled:bg-gray-300">{postBusy ? "処理中…" : "発注プールへ入れる"}</button>
             </div>
           </div>

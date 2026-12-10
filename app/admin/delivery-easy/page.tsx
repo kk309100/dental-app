@@ -78,6 +78,15 @@ export default function EasyDeliveryPage() {
     .sort((a, b) => Number(b.readyCount > 0) - Number(a.readyCount > 0) || a.clinic.name.localeCompare(b.clinic.name, "ja")),
     [clinics, orders, items, ready])
 
+  // 注文の編集から戻ってきたときは、同じ医院の画面を開き直す
+  const [reopened, setReopened] = useState(false)
+  useEffect(() => {
+    if (loading || reopened) return
+    setReopened(true)
+    const c = new URLSearchParams(window.location.search).get("clinic")
+    if (c && cards.some(g => g.clinic.id === c)) open(c)
+  }, [loading, cards, reopened])
+
   const current = cards.find(g => g.clinic.id === clinicId)
   const picked = current ? current.items.filter(i => checked.has(i.id)) : []
   const noPrice = picked.filter(i => !Number(i.price))
@@ -187,7 +196,7 @@ export default function EasyDeliveryPage() {
                         className={"w-32 text-right text-lg font-bold px-3 py-2 rounded-lg border-2 " + (Number(i.price) ? "border-blue-300 bg-white" : "border-amber-400 bg-amber-50")} />
                       <span>円</span>
                       <span className="ml-auto font-bold">小計 {fmtYen(Number(i.price || 0) * Number(i.quantity || 0))}</span>
-                      <Link href={`/admin/orders/${i.order_id}/edit`} className="w-full text-sm underline text-blue-700">数量・商品を直す</Link>
+                      <Link href={`/admin/orders/${i.order_id}/edit?easy=${current.clinic.id}`} className="w-full text-sm underline text-blue-700">数量・商品を直す</Link>
                     </span>
                   )}
                 </span>
