@@ -173,17 +173,25 @@ export default function EasyDeliveryPage() {
                 <span className="flex-1">
                   <span className={"block text-lg font-bold " + (selectable ? "text-gray-900" : "text-gray-400")}>{i.product_name}　×{i.quantity}</span>
                   <span className="block text-sm text-gray-500">
-                    {o ? `${parseDbDate(o.created_at).toLocaleDateString("ja-JP")} の注文` : ""}　{Number(i.price) > 0 ? `${fmtYen(Number(i.price))}` : ""}
+                    {o ? `${parseDbDate(o.created_at).toLocaleDateString("ja-JP")} の注文` : ""}
                     {!i.product_id ? "　※在庫を確かめられない商品です" : !can ? "　⏳ 入荷待ち" : ""}
                   </span>
-                  {checked.has(i.id) && !Number(i.price) && (
-                    <input type="number" inputMode="numeric" placeholder="1個の金額を入れてください" onBlur={e => setPrice(i, Number(e.target.value))}
-                      className="mt-2 w-full text-lg px-3 py-2 rounded-lg border-2 border-amber-400 bg-amber-50" />
+                  {selectable && (
+                    <span className="flex items-center flex-wrap gap-2 mt-2 text-base">
+                      <span>1個</span>
+                      <input key={`${i.id}-${i.price}`} type="number" inputMode="numeric" defaultValue={Number(i.price) || ""} placeholder="金額"
+                        onBlur={e => { const v = Number(e.target.value); if (v !== Number(i.price)) setPrice(i, v) }}
+                        className={"w-32 text-right text-lg font-bold px-3 py-2 rounded-lg border-2 " + (Number(i.price) ? "border-blue-300 bg-white" : "border-amber-400 bg-amber-50")} />
+                      <span>円</span>
+                      <span className="ml-auto font-bold">小計 {fmtYen(Number(i.price || 0) * Number(i.quantity || 0))}</span>
+                      <Link href={`/admin/orders/${i.order_id}/edit`} className="w-full text-sm underline text-blue-700">数量・商品を直す</Link>
+                    </span>
                   )}
                 </span>
               </label>
             )
           })}
+          <p className="text-right text-xl font-bold">合計（税抜） {fmtYen(picked.reduce((t, i) => t + Number(i.price || 0) * Number(i.quantity || 0), 0))}</p>
           <button onClick={make} disabled={busy || picked.length === 0}
             className={big + " bg-emerald-600 text-white disabled:bg-gray-300 sticky bottom-3"}>
             {busy ? "作っています…" : `納品書を作る（${picked.length}品）`}
