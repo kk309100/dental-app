@@ -126,7 +126,10 @@ export default function EasyDeliveryPage() {
   const big = "w-full text-xl font-bold rounded-xl py-5 px-4"
   return (
     <div className="max-w-2xl mx-auto space-y-4">
-      <h1 className="text-2xl font-extrabold text-gray-900">🚚 かんたん納品</h1>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <h1 className="text-2xl font-extrabold text-gray-900">🚚 かんたん納品</h1>
+        <Link href="/admin/shipping" className="shrink-0 text-base font-bold px-4 py-3 rounded-xl border-2 border-gray-300 bg-white text-gray-700 hover:bg-gray-50 no-print">✕ かんたん画面をやめる</Link>
+      </div>
       <p className="text-base text-gray-600">① 医院を押す → ② 届ける商品を確かめる → ③ 納品書を印刷</p>
 
       {done && (

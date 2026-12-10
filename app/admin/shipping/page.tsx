@@ -351,6 +351,7 @@ function ShippingPage() {
           🚚 医院納品（出荷準備→納品書発行）
           <span className="ml-2 text-xs font-normal text-gray-400">医院への出荷準備・在庫減算・納品書発行</span>
         </h1>
+        <Link href="/admin/delivery-easy" className="px-3 py-1.5 rounded-lg text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700">かんたん画面にする</Link>
         <Link href="/admin/deliveries"
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-blue-700 bg-blue-100 hover:bg-blue-200 transition-colors"
           title="過去の納品書一覧">

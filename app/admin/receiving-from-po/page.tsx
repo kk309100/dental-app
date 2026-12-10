@@ -336,6 +336,7 @@ export default function ReceivingFromPoPage() {
             </p>
           </div>
           <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <Link href="/admin/receiving-easy"><button style={btnBlue}>かんたん画面にする</button></Link>
             <Link href="/admin/receiving"><button style={btnGray}>✏️ 手動入力・PDF</button></Link>
             <Link href="/admin/purchase-orders"><button style={btnGray}>📋 発注書一覧</button></Link>
             <Link href="/admin/delivery-easy"><button style={btnBlue}>🚚 納品書を作る</button></Link>
