@@ -7,13 +7,13 @@ import Link from "next/link"
 import { supabase } from "@/lib/supabase"
 import { applyProductSearch } from "@/lib/product-search"
 import { defaultSellPrice, bulkUpsertClinicPrices } from "@/lib/pricing"
-import { poolFromOrders } from "@/lib/po-pool"
+import { poolFromOrders, forceAddOrderItemToPool } from "@/lib/po-pool"
 import { reserveOrderStock } from "@/lib/order-stock"
 import { fmtYen } from "@/lib/invoice"
 
 type Clinic = { id: string; name: string; price_mode?: string | null; price_rate?: number | null }
 type Product = { id: string; name: string; manufacturer: string | null; price: number | null; cost: number | null; stock: number | null; stock_managed?: boolean | null }
-type Line = { product: Product; qty: number; price: number }
+type Line = { product: Product; qty: number; price: number; force?: boolean }   // force: 在庫があっても発注する
 
 const kata = (s: string) => String(s || "").normalize("NFKC").toLowerCase().replace(/[ぁ-ん]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60)).replace(/\s+/g, "")
 
@@ -88,7 +88,7 @@ export default function EasyOrderPage() {
     if (rep) head.sales_rep = rep
     const { data: order, error } = await supabase.from("orders").insert([head]).select("id").single()
     if (error || !order) { alert("注文を保存できませんでした: " + (error?.message || "")); setBusy(false); return }
-    const { error: ie } = await supabase.from("order_items").insert(lines.map(l => ({ order_id: order.id, product_id: l.product.id, product_name: l.product.name, quantity: l.qty, price: l.price })))
+    const { data: saved, error: ie } = await supabase.from("order_items").insert(lines.map(l => ({ order_id: order.id, product_id: l.product.id, product_name: l.product.name, quantity: l.qty, price: l.price }))).select("id,product_id")
     if (ie) {
       await supabase.from("orders").delete().eq("id", order.id)   // 明細が保存できなかったので、注文も残さない
       alert("商品を保存できませんでした: " + ie.message); setBusy(false); return
@@ -98,9 +98,20 @@ export default function EasyOrderPage() {
     const notes: string[] = []
     try {
       await bulkUpsertClinicPrices(clinic.id, lines.map(l => ({ product_id: l.product.id, price: l.price })))
-      const r = await poolFromOrders([order.id])   // 足りない分を発注プールへ
-      const s = await reserveOrderStock(order.id, "かんたん注文（在庫を確保）")   // 足りる商品は在庫から取り置く
-      const added = r.pos.reduce((t, p) => t + p.added_items, 0)
+      // 「在庫があっても発注する」商品は、注文の数をそのまま発注プールへ（在庫からは引かない）
+      const forcedIds: string[] = []
+      let forced = 0
+      for (const l of lines.filter(x => x.force)) {
+        const it = (saved || []).find(x => x.product_id === l.product.id)
+        if (!it) continue
+        forcedIds.push(it.id)
+        const f = await forceAddOrderItemToPool(it.id, undefined, l.qty)
+        if (f.ok) forced++
+        else notes.push(`⚠ ${l.product.name} を発注プールに入れられませんでした: ${f.error}`)
+      }
+      const r = await poolFromOrders([order.id])   // 足りない分を発注プールへ（上で入れた行は、二重に入らない）
+      const s = await reserveOrderStock(order.id, "かんたん注文（在庫を確保）", forcedIds)   // 足りる商品は在庫から取り置く
+      const added = forced + r.pos.reduce((t, p) => t + p.added_items, 0)
       if (s.reserved > 0) notes.push(`在庫から用意する商品：${s.reserved}品`)
       if (added > 0) notes.push(`発注が必要な商品：${added}品（発注プールに入れました）`)
       if (r.skippedNoSupplier > 0) notes.push(`⚠ 仕入先が決まっていない商品が ${r.skippedNoSupplier}品あります。発注プールで仕入先を選んでください`)
@@ -183,6 +194,10 @@ export default function EasyOrderPage() {
                 <span className="text-base">円</span>
                 <span className="text-lg font-bold ml-3">小計 {fmtYen(l.price * l.qty)}</span>
               </div>
+              <button onClick={() => change(l.product.id, { force: !l.force })}
+                className={"w-full text-lg font-bold rounded-lg border-2 py-3 " + (l.force ? "border-orange-500 bg-orange-500 text-white" : "border-orange-300 bg-white text-orange-700")}>
+                {l.force ? `✓ 発注します（${l.qty}個）　押すと取り消し` : "在庫があっても発注する"}
+              </button>
             </div>
           ))}
 
