@@ -167,8 +167,7 @@ export default function PurchaseOrdersListPage() {
   if (tableMissing) {
     return (
       <div className="max-w-2xl mx-auto bg-amber-50 border border-amber-200 rounded-lg p-6 mt-12">
-        <h1 style={{ fontSize: 20, fontWeight: 800, color: "#92400e" }} className="mb-2">📋 発注書管理（未セットアップ）</h1>
-        <p className="text-sm text-amber-800 mb-3">
+        <h1 style={{ fontSize: 20, fontWeight: 800, color: "#92400e" }} className="mb-2">📋 発注書管理（未セットアップ）</h1>        <p className="text-sm text-amber-800 mb-3">
           purchase_orders テーブルがまだ作成されていません。<br />
           Supabase Studio で <code className="bg-white px-1.5 py-0.5 rounded">db/migrations/2026-05-05_full_overhaul.sql</code> を実行してください。
         </p>
@@ -185,7 +184,8 @@ export default function PurchaseOrdersListPage() {
           <span className="ml-2 text-xs font-normal text-gray-400">該当 {filtered.length}/全 {pos.length} 件</span>
         </h1>
         <div className="flex items-center gap-2">
-          <button onClick={bulkReceive} disabled={selected.size === 0 || bulkReceiving}
+          <Link href="/admin/purchase-easy" className="px-3 py-1.5 rounded text-sm font-bold text-emerald-700 border-2 border-emerald-600 bg-white hover:bg-emerald-50">かんたん画面にする</Link>
+          <button onClick={bulkReceive}disabled={selected.size === 0 || bulkReceiving}
             className="px-3 py-1.5 bg-emerald-600 text-white text-sm font-bold rounded hover:bg-emerald-700 disabled:opacity-40"
             title="選んだ発注書の、残りを、全部まとめて入荷します（在庫に加算されます）">
             {bulkReceiving ? "入荷中…" : `📦 選択を一括入荷 (${selected.size})`}
