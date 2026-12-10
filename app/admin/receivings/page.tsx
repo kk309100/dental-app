@@ -258,6 +258,7 @@ export default function ReceivingsListPage() {
         <div className="flex items-center gap-2">
           <button onClick={exportCSV}
             className="px-3 py-2 bg-white border border-gray-200 rounded text-sm hover:bg-gray-50">📤 CSV出力</button>
+          <Link href="/admin/receipt-slips" className="px-3 py-2 bg-white border-2 border-emerald-600 text-emerald-700 text-sm font-bold rounded">仕入れをまとめて直す</Link>
           <Link href="/admin/receiving"
             className="px-3 py-2 bg-emerald-600 text-white text-sm font-bold rounded hover:bg-emerald-700">
             ＋ 入荷登録（手打ち or PDF読込）

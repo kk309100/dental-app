@@ -542,23 +542,23 @@ export default function ReceivingPage() {
       }
       return "9999" + String(ownCodeNext++).padStart(6, "0")
     }
+    // 今回の登録ぶんを1つにまとめる記録（番号 No. が付く）。後で、仕入先や日付をまとめて直せる
     let invoiceId: string | null = null
-    if (parsedMeta) {
-      // 新スキーマ用: pdf_data + status='OK'。check 制約に合わない値だと失敗するので try/catch で吸収
-      try {
-        const { data } = await supabase.from("supplier_invoices").insert({
-          supplier_id: supplierId || null,
-          invoice_date: date,
-          invoice_number: parsedMeta.invoice_number || null,
-          total_amount: totalAmount,
-          pdf_filename: pdfFile?.name || null,
-          pdf_data: parsedMeta,
-          status: "確定",
-          confirmed_at: new Date().toISOString(),
-        }).select().single()
-        invoiceId = data?.id || null
-      } catch { /* 失敗してもメイン処理は継続 */ }
-    }
+    try {
+      const { data } = await supabase.from("supplier_invoices").insert({
+        supplier_id: supplierId || null,
+        invoice_date: date,
+        invoice_number: parsedMeta?.invoice_number || null,
+        total_amount: totalAmount,
+        pdf_filename: pdfFile?.name || null,
+        pdf_data: parsedMeta || null,
+        notes: parsedMeta ? null : "手入力",
+        status: "確定",
+        confirmed_at: new Date().toISOString(),
+      }).select("id,receipt_no").single()
+      invoiceId = data?.id || null
+      if (data?.receipt_no) { newLogs.push(`✓ 仕入れ番号 No.${data.receipt_no}（間違いは「仕入れをまとめて直す」で直せます）`); setLogs([...newLogs]) }
+    } catch { /* 失敗しても入荷の登録は続ける */ }
 
     // 「発注書なしで届いた商品」を後から一覧で振り返れるようにするため、
     // 未入荷・部分入荷の発注書に載っている商品IDを事前に集計しておく。
@@ -631,6 +631,7 @@ export default function ReceivingPage() {
           quantity: qty,
           memo: memoStr || null,
           supplier_id: supplierId || null,
+          ...(invoiceId ? { supplier_invoice_id: invoiceId } : {}),
           unit_price: price,
           ...(backdated ? { created_at: receivedAt } : {}),   // 過去の日付で入荷登録したときは、その日付を入荷日にする
         })
@@ -808,6 +809,7 @@ export default function ReceivingPage() {
           title="発注書の商品が届いたら1クリックで入荷処理">
           ⚡ 発注書から入荷（簡単）
         </a>
+        <a href="/admin/receipt-slips" className="px-3 py-1.5 rounded text-sm font-bold text-emerald-700 border-2 border-emerald-600 bg-white">仕入れをまとめて直す</a>
         <a href="/admin/receivings"
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-bold text-blue-700 bg-blue-100 hover:bg-blue-200 transition-colors"
           title="過去の入荷履歴を一覧表示">
