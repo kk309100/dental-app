@@ -9,6 +9,7 @@ import { fmtYen, parseDbDate } from "@/lib/invoice"
 import { fetchAllClinicPrices, makeClinicPriceMap, clinicPriceKey, bulkUpsertClinicPrices, defaultSellPrice, type ClinicPrice } from "@/lib/pricing"
 import ManagedBadge from "@/app/components/ManagedBadge"
 import { forceAddOrderItemToPool } from "@/lib/po-pool"
+import { reserveOrderStock } from "@/lib/order-stock"
 
 export default function NewOrderPageWrapper() {
   return (
@@ -697,7 +698,7 @@ function NewOrderPage() {
       if (ie) { alert("明細エラー: " + ie.message); setSaving(false); return }
       // ★ 医院別単価マスタを学習
       await bulkUpsertClinicPrices(clinicId, validRows.map(r => ({ product_id: r.product_id, price: Number(r.price) })))
-      const poolMsg2 = processNow ? await poolArranged(ins2 || []) : ""
+      const poolMsg2 = processNow ? await poolArranged(ins2 || [], order2.id) : ""
       await finishSave(order2.id, deliveryNumber, "\n※新スキーマ未適用のため、営業マン名等は保存されていません" + poolMsg2, next); return
     }
 
@@ -713,11 +714,11 @@ function NewOrderPage() {
     // ★ 医院別単価マスタを最新価格で学習（次回同じ医院×商品はこの単価が自動補完される）
     await bulkUpsertClinicPrices(clinicId, validRows.map(r => ({ product_id: r.product_id, price: Number(r.price) })))
 
-    const poolMsg = processNow ? await poolArranged(ins || []) : ""
+    const poolMsg = processNow ? await poolArranged(ins || [], order.id) : ""
     await finishSave(order.id, deliveryNumber, poolMsg, next)
 
     // 「発注する」を選んだ行を、発注プールへ入れる（注文の目印つき）。保存した明細は、入力した順に返る
-    async function poolArranged(saved: { id: string }[]): Promise<string> {
+    async function poolArranged(saved: { id: string }[], orderId: string): Promise<string> {
       let n = 0, undecided = 0
       const errs: string[] = []
       for (let i = 0; i < validRows.length; i++) {
@@ -732,6 +733,11 @@ function NewOrderPage() {
       }
       let msg = n > 0 ? `\n発注プールに ${n}品 入れました。${undecided > 0 ? `（うち仕入先未定 ${undecided}品。発注プールで仕入先を設定してください）` : ""}` : "\n発注する商品は、ありません。"
       if (errs.length) msg += "\n⚠ 発注プールに入れられなかった商品: " + errs.join(" / ")
+      // 受注処理も同時に行うので、「在庫から出す」行は、ここで在庫から引く（「発注する」行は引かない。入荷したときに割り当てる）
+      const skip = saved.filter((_, i) => validRows[i] && arrangeOf(validRows[i]) === "order").map(x => x.id)
+      const rs = await reserveOrderStock(orderId, "新規注文（在庫を確保）", skip)
+      if (rs.reserved > 0) msg += `\n在庫から ${rs.reserved}品 引きました。`
+      if (rs.errors.length) msg += "\n⚠ " + rs.errors.join(" / ")
       return msg
     }
   }
