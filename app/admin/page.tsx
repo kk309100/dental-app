@@ -44,7 +44,7 @@ export default function AdminHomePage() {
 
   // 業務フロー順（新規注文 → 受注処理 → 発注プール → 発注 → 入荷処理 → 医院納品 → 請求）
   const flow: ButtonItem[] = [
-    { href: "/admin/orders/new",               label: "① 新規注文",   desc: "注文を入力する",               icon: Ic.order,    color: "#ea580c" },
+    { href: "/admin/order-easy",               label: "① 新規注文",   desc: "注文を入力する",               icon: Ic.order,    color: "#ea580c" },
     { href: "/admin/orders/process",           label: "② 受注処理",   desc: "新着注文の確認→在庫振り分け", icon: Ic.order,    color: "#2563eb", badge: badges.newOrders || undefined, badgeLabel: "新着" },
     { href: "/admin/purchase-orders/pool",     label: "③ 発注プール", desc: "不足分を仕入先ごとにまとめる", icon: Ic.purchase, color: "#d97706" },
     { href: "/admin/purchase-orders",          label: "④ 発注",       desc: "仕入先へ発注書を作成",         icon: Ic.truck,    color: "#0891b2" },

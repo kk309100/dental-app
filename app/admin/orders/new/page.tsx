@@ -750,6 +750,7 @@ function NewOrderPage() {
           <span className="ml-2 text-xs font-normal text-gray-400">医院を選び、商品を入力</span>
         </h1>
         <div className="flex items-center gap-2">
+          <Link href="/admin/order-easy" className="px-3 py-1.5 rounded-lg text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700">かんたん画面にする</Link>
           <button onClick={clearAll} className="text-xs text-gray-500 hover:text-red-500 underline">クリア</button>
           <Link href="/admin/orders" className="text-xs text-gray-500 underline">← 一覧</Link>
         </div>
