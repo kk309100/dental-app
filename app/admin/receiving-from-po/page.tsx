@@ -338,7 +338,7 @@ export default function ReceivingFromPoPage() {
           <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Link href="/admin/receiving"><button style={btnGray}>✏️ 手動入力・PDF</button></Link>
             <Link href="/admin/purchase-orders"><button style={btnGray}>📋 発注書一覧</button></Link>
-            <Link href="/admin/shipping"><button style={btnBlue}>🚚 出荷準備</button></Link>
+            <Link href="/admin/delivery-easy"><button style={btnBlue}>🚚 納品書を作る</button></Link>
           </div>
         </div>
 
@@ -411,9 +411,9 @@ export default function ReceivingFromPoPage() {
                     </div>
                   ))}
                   <div style={{ marginTop: 8, display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    <Link href={`/admin/shipping?orders=${r.nowShippable.map(o => o.orderId).join(",")}`}>
+                    <Link href="/admin/delivery-easy">
                       <button style={{ ...btnBlue, padding: "8px 16px", fontSize: 13 }}>
-                        🚚 出荷準備へ（{r.nowShippable.length}件）
+                        🚚 この医院の納品書を作る（{r.nowShippable.length}件）
                       </button>
                     </Link>
                   </div>

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { remainingNeed, allocateStockToWaitingOrders } from "@/lib/order-stock"
 import SupplierSearchSelect from "../_components/SupplierSearchSelect"
+import { shipOrders } from "@/lib/shipment"
 import { supabase, fetchAll } from "@/lib/supabase"
 import { fmtYen, ymd, parseDbDate } from "@/lib/invoice"
 
@@ -781,11 +782,8 @@ export default function ReceivingPage() {
     if (orderIds.length === 0) return
     setCreatingDelivery(true)
     try {
-      const { error } = await supabase
-        .from("orders")
-        .update({ status: "納品済み", delivered_at: new Date().toISOString() })
-        .in("id", orderIds)
-      if (error) throw new Error(error.message)
+      const r = await shipOrders(orderIds)   // 納品済みにして、在庫も引く
+      if (r.errors.length) throw new Error(r.errors.join(" / "))
       setDeliveredOrderIds(prev => new Set([...prev, ...orderIds]))
       window.open(`/admin/deliveries/print?ids=${orderIds.join(",")}&merge=1`, "_blank")
     } catch (e) {
@@ -976,12 +974,11 @@ export default function ReceivingPage() {
                     )}
                     <button
                       onClick={() => {
-                        const ids = postReceiveResult.nowShippable.map(o => o.orderId).join(",")
-                        window.location.href = `/admin/shipping?orders=${ids}`
+                        window.location.href = "/admin/delivery-easy"
                       }}
                       className="px-3 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded hover:bg-emerald-700"
                     >
-                      → 出荷準備へ（{postReceiveResult.nowShippable.length}件）
+                      → 納品書を作る（{postReceiveResult.nowShippable.length}件）
                     </button>
                   </div>
                 )

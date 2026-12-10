@@ -49,7 +49,7 @@ export default function AdminHomePage() {
     { href: "/admin/purchase-orders/pool",     label: "③ 発注プール", desc: "不足分を仕入先ごとにまとめる", icon: Ic.purchase, color: "#d97706" },
     { href: "/admin/purchase-orders",          label: "④ 発注",       desc: "仕入先へ発注書を作成",         icon: Ic.truck,    color: "#0891b2" },
     { href: "/admin/receiving-from-po",        label: "⑤ 入荷処理",   desc: "発注商品が届いたらチェック",   icon: Ic.purchase, color: "#7c3aed" },
-    { href: "/admin/shipping",                 label: "⑥ 医院納品",   desc: "医院へ出荷・納品書発行",       icon: Ic.doc,      color: "#059669", badge: badges.undeliveredCount || undefined, badgeLabel: "未納品" },
+    { href: "/admin/delivery-easy",            label: "⑥ 医院納品",   desc: "医院へ出荷・納品書発行",       icon: Ic.doc,      color: "#059669", badge: badges.undeliveredCount || undefined, badgeLabel: "未納品" },
     { href: "/admin/invoices",                 label: "⑦ 請求",       desc: "請求書発行・入金管理",         icon: Ic.sales,    color: "#dc2626", badge: (badges.unbilled || badges.unpaidInvoices) || undefined, badgeLabel: badges.unbilled > 0 ? "未請求" : "未収" },
   ]
 
