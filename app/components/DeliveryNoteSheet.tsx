@@ -20,11 +20,9 @@ type Order  = { id: string; delivered_at: string | null; created_at: string; del
 
 const ROW_H  = "16mm"  // QR読み取り可能サイズ確保（5行 × 18mm = 90mm）
 const COL_NO = "8mm"   // 行番号
-const COL_BC = "20mm"  // QRコード列幅
 const COL_QT = "13mm"  // 数量
 const COL_UP = "25mm"  // 単価
 const COL_AM = "29mm"  // 金額
-const QR_PX  = 58      // QRコードサイズ(px) ≈ 17mm印刷時 → スマホ読取OK
 const INK = "#000"
 const NAVY = "#1e3a5f"
 const LINE = "#d1d5db"
@@ -36,6 +34,7 @@ export default function DeliveryNoteSheet({
   pageNum,
   totalPages,
   isLastSheet,
+  receiveToken,
 }: {
   order: Order
   items: Item[]
@@ -44,6 +43,7 @@ export default function DeliveryNoteSheet({
   pageNum?: number
   totalPages?: number
   isLastSheet?: boolean
+  receiveToken?: string | null   // 受け取り確認のQR（納品書に1個）
 }) {
   const grandItems = allItems && allItems.length > 0 ? allItems : items
   const subtotal = grandItems.reduce((s, i) => s + Number(i.price || 0) * Number(i.quantity || 0), 0)
@@ -97,6 +97,12 @@ export default function DeliveryNoteSheet({
             {clinic?.adress && <div style={{ fontSize: 10, color: "#000", marginTop: 2 }}>{clinic.adress}</div>}
             {clinic?.phone && <div style={{ fontSize: 10, color: "#000" }}>TEL {clinic.phone}</div>}
           </div>
+          {receiveToken && (
+            <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center", fontSize: 8, color: "#000" }}>
+              <QRCodeSVG value={`${typeof window !== "undefined" ? window.location.origin : ""}/receive/${receiveToken}`} size={62} level="M" marginSize={1} />
+              <span>受け取り確認</span>
+            </div>
+          )}
           <div style={{ flexShrink: 0, fontSize: 10, lineHeight: 1.4, position: "relative", paddingRight: 40, minWidth: 170, color: "#000" }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: INK }}>{COMPANY.name}</div>
             <div>〒{COMPANY.postalCode}　{COMPANY.address}</div>
@@ -117,8 +123,7 @@ export default function DeliveryNoteSheet({
           <div style={{ display: "flex", background: band, height: "6mm", borderBottom: `1.5px solid ${accent}` }}>
             <div style={th({ width: COL_NO, justifyContent: "center", padding: 0 })}>No</div>
             <div style={th({ flex: 1 })}>商品名</div>
-            <div style={th({ width: COL_BC, justifyContent: "center" })}>QR</div>
-            <div style={th({ width: COL_QT, justifyContent: "flex-end" })}>数量</div>
+                        <div style={th({ width: COL_QT, justifyContent: "flex-end" })}>数量</div>
             <div style={th({ width: COL_UP, justifyContent: "flex-end" })}>単価</div>
             <div style={th({ width: COL_AM, justifyContent: "flex-end" })}>金額</div>
           </div>
@@ -130,9 +135,6 @@ export default function DeliveryNoteSheet({
                 <div style={{ fontSize: 13.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%" }}>{i.product_name || "—"}</div>
                 {i.lot_number && <div style={{ fontSize: 9.5, color: "#000", whiteSpace: "nowrap", marginTop: 2 }}>LOT: {i.lot_number}</div>}
                 {i.note && <div style={{ fontSize: 10, color: "#000", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%", marginTop: 1 }}>備考: {i.note}</div>}
-              </div>
-              <div style={{ width: COL_BC, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                {i.barcode ? <QRCodeSVG value={i.barcode} size={QR_PX} level="M" marginSize={1} /> : null}
               </div>
               <div style={td({ width: COL_QT, justifyContent: "flex-end", fontWeight: 700, fontSize: 15 })}>{i.quantity}</div>
               <div style={td({ width: COL_UP, justifyContent: "flex-end" })}>{fmtYen(i.price)}</div>

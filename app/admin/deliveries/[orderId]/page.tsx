@@ -18,11 +18,16 @@ export default function DeliveryDetail({ params }: { params: Promise<{ orderId: 
   const [lotMap, setLotMap] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [receiveToken, setReceiveToken] = useState<string | null>(null)
 
   useEffect(() => { (async () => {
     const { data: o } = await supabase.from("orders").select("*").eq("id", orderId).single()
     if (!o) { setLoading(false); return }
     setOrder(o as Order)
+    if ((o as any).delivery_slip_id) {
+      const { data: sl } = await supabase.from("delivery_slips").select("receive_token").eq("id", (o as any).delivery_slip_id).maybeSingle()
+      setReceiveToken(sl?.receive_token || null)
+    }
     const { data: i } = await supabase.from("order_items").select("*").eq("order_id", orderId)
     const itemData = (i as Item[]) || []
     setItems(itemData)
@@ -149,6 +154,7 @@ export default function DeliveryDetail({ params }: { params: Promise<{ orderId: 
           order={order}
           items={pageItems}
           clinic={clinic}
+          receiveToken={receiveToken}
         />
       ))}
 

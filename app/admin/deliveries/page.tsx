@@ -43,7 +43,19 @@ export default function DeliveriesPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [groupView, setGroupView] = useGroupView()
 
-  useEffect(() => { fetchData() }, [])
+  // 受け取り確認（納品書のQR）の状況。納品書ID → 受取日時・違いの内容
+  const [receipts, setReceipts] = useState<Map<string, { received_at: string | null; receive_issue: string | null }>>(new Map())
+  const [slipByOrder, setSlipByOrder] = useState<Map<string, string>>(new Map())
+  async function loadReceipts() {
+    const [os, sl] = await Promise.all([
+      fetchAllData("orders", "id,delivery_slip_id", (q: any) => q.not("delivery_slip_id", "is", null)),
+      fetchAllData("delivery_slips", "id,received_at,receive_issue"),
+    ])
+    setSlipByOrder(new Map(((os.data || []) as { id: string; delivery_slip_id: string }[]).map(x => [x.id, x.delivery_slip_id])))
+    setReceipts(new Map(((sl.data || []) as { id: string; received_at: string | null; receive_issue: string | null }[]).map(x => [x.id, x])))
+  }
+
+  useEffect(() => { fetchData(); loadReceipts().catch(() => {}) }, [])
 
   async function fetchData() {
     setLoading(true)
@@ -243,7 +255,18 @@ export default function DeliveriesPage() {
                       </button>
                     )}
                   </td>
-                  <td className="px-2 py-1.5 font-mono text-[12px] text-gray-700 whitespace-nowrap">{o.delivery_number || o.id.slice(0, 8)}</td>
+                  <td className="px-2 py-1.5 font-mono text-[12px] text-gray-700 whitespace-nowrap">{o.delivery_number || o.id.slice(0, 8)}
+                    {(() => {
+                      const r = receipts.get(slipByOrder.get(o.id) || "")
+                      if (!r) return null
+                      return (
+                        <>
+                          {r.received_at && <span className="ml-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-1 rounded" title={new Date(r.received_at).toLocaleString("ja-JP")}>✓受取済</span>}
+                          {r.receive_issue && <button onClick={() => alert("医院からのお知らせ: " + r.receive_issue)} className="ml-1 text-[11px] font-bold text-white bg-amber-500 px-1 rounded">⚠違いあり</button>}
+                        </>
+                      )
+                    })()}
+                  </td>
                   <td className="px-2 py-1.5 whitespace-nowrap">{cl?.name || "(削除済み)"}</td>
                   <td className="px-2 py-1.5 text-center whitespace-nowrap"><PaymentBadge method={cl?.payment_method} /></td>
                   <td className="px-2 py-1.5 text-center text-gray-600 whitespace-nowrap">{its.length}</td>

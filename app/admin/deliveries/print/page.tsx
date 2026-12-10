@@ -39,6 +39,7 @@ function BulkPrint() {
   const [items, setItems] = useState<Item[]>([])
   const [clinics, setClinics] = useState<Clinic[]>([])
   const [barcodeMap, setBarcodeMap] = useState<Map<string, string>>(new Map())       // product_id → barcode
+  const [tokenBySlip, setTokenBySlip] = useState<Map<string, string>>(new Map())   // 納品書ID → 受け取り確認のトークン
   const [barcodeByName, setBarcodeByName] = useState<Map<string, string>>(new Map()) // product_name → barcode
 
   useEffect(() => {
@@ -51,7 +52,13 @@ function BulkPrint() {
       fetchInChunks("order_items", "id,order_id,product_name,quantity,price,product_id,lot_number", "order_id", ids),
       supabase.from("clinics").select("*").limit(50000),
       fetchAll("products", "id,name,product_code,barcode", (q) => q.not("barcode", "is", null).neq("barcode", "")),
-    ]).then(([o, i, c, p]) => {
+    ]).then(async ([o, i, c, p]) => {
+      // 受け取り確認のQR（読めなくても印刷は止めない）
+      const slipIds = Array.from(new Set(((o.data || []) as { delivery_slip_id?: string | null }[]).map(x => x.delivery_slip_id).filter(Boolean))) as string[]
+      if (slipIds.length > 0) {
+        const t = await fetchInChunks("delivery_slips", "id,receive_token", "id", slipIds)
+        if (!cancelled) setTokenBySlip(new Map(((t.data || []) as { id: string; receive_token: string }[]).map(x => [x.id, x.receive_token])))
+      }
       if (cancelled) return
       setOrders((o.data as Order[]) || [])
       setItems((i.data as Item[]) || [])
@@ -99,11 +106,13 @@ function BulkPrint() {
     // 同一医院の注文をまとめて1枚の納品書に
     const groupsByClinic = new Map<string, Order[]>()
     orders.forEach(o => {
-      if (!groupsByClinic.has(o.clinic_id)) groupsByClinic.set(o.clinic_id, [])
-      groupsByClinic.get(o.clinic_id)!.push(o)
+      // 納品書（受け取り確認の単位）が違うものは、別の紙にする
+      const key = `${o.clinic_id}|${(o as { delivery_slip_id?: string | null }).delivery_slip_id || ""}`
+      if (!groupsByClinic.has(key)) groupsByClinic.set(key, [])
+      groupsByClinic.get(key)!.push(o)
     })
-    groupsByClinic.forEach((groupOrders, clinicId) => {
-      const cl = clinicBy.get(clinicId) || null
+    groupsByClinic.forEach(groupOrders => {
+      const cl = clinicBy.get(groupOrders[0].clinic_id) || null
       // 全注文の商品を結合
       const allItems = groupOrders.flatMap(o => itemsByOrder.get(o.id) || [])
       // 複数伝票番号を「・」でつなぐ
@@ -182,6 +191,7 @@ function BulkPrint() {
           pageNum={s.pageNum}
           totalPages={s.totalPages}
           isLastSheet={s.isLastSheet}
+          receiveToken={tokenBySlip.get((s.order as { delivery_slip_id?: string | null }).delivery_slip_id || "")}
         />
       ))}
       <style jsx global>{`
