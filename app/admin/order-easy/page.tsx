@@ -74,8 +74,8 @@ export default function EasyOrderPage() {
   async function confirmOrder() {
     if (!clinic || lines.length === 0 || busy) return
     if (lines.some(l => !(l.qty > 0))) { alert("数が 0 の商品があります"); return }
-    if (noPrice) { alert("金額が 0円の商品があります。黄色の欄に金額を入れてください"); return }
-    if (!confirm(`${clinic.name}\n\n${lines.length}品、合計（税抜） ${fmtYen(total)}\nこの内容で注文を確定します。よろしいですか？`)) return
+    const warn = noPrice ? "※金額が 0円の商品があります（納品書を作る前に、金額を入れてください）" : ""
+    if (!confirm(`${warn ? warn + " / " : ""}${clinic.name}\n\n${lines.length}品、合計（税抜） ${fmtYen(total)}\nこの内容で注文を確定します。よろしいですか？`)) return
     setBusy(true)
     const now = new Date()
     const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`
