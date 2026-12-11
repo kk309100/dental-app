@@ -17,9 +17,9 @@ export default function BulkPrintWrapper() {
   )
 }
 
-// 半ページ（148.5mm）のうち、固定5行を表示（DeliveryNoteSheet の FIXED_ROWS と合わせる）
+// 半ページ（148.5mm）のうち、固定10行を表示（DeliveryNoteSheet の FIXED_ROWS と合わせる）
 // QRコード読取対応のため行高さ18mm → 5行/ハーフページ
-const ITEMS_PER_PAGE = 5
+const ITEMS_PER_PAGE = 10
 
 type Sheet = {
   order: Order

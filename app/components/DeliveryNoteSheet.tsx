@@ -12,13 +12,12 @@ import { QRCodeSVG } from "qrcode.react"
 
 // print page の ITEMS_PER_PAGE と必ず合わせること
 // QRコードを読める大きさ（17mm≒64px）にするため行高さ18mm → 5行/ハーフページ
-export const FIXED_ROWS = 5
+export const FIXED_ROWS = 10   // 行の高さは、用紙の残りの高さを行数で分ける（はみ出さない）
 
 type Item   = { id: string; product_name: string | null; quantity: number; price: number; barcode?: string | null; lot_number?: string | null; note?: string | null }
 type Clinic = { id?: string; name: string; corporate_name: string | null; clinic_type: string | null; adress: string | null; phone: string | null }
 type Order  = { id: string; delivered_at: string | null; created_at: string; delivery_number: string | null; note?: string | null }
 
-const ROW_H  = "16mm"  // QR読み取り可能サイズ確保（5行 × 18mm = 90mm）
 const COL_NO = "8mm"   // 行番号
 const COL_QT = "13mm"  // 数量
 const COL_UP = "25mm"  // 単価
@@ -73,6 +72,7 @@ export default function DeliveryNoteSheet({
       <div style={{
         position: "relative", padding: "3mm 7mm 1mm 12mm", boxSizing: "border-box",
         height: "148.5mm", overflow: "hidden", color: INK,
+        display: "flex", flexDirection: "column",
         borderTop: isCopy ? "1px dashed #9ca3af" : "none",
       }}>
         {/* タイトル行 */}
@@ -119,8 +119,8 @@ export default function DeliveryNoteSheet({
         )}
 
         {/* 明細 */}
-        <div style={{ width: "100%", border: `1px solid ${LINE}`, borderRadius: 3, overflow: "hidden" }}>
-          <div style={{ display: "flex", background: band, height: "6mm", borderBottom: `1.5px solid ${accent}` }}>
+        <div style={{ width: "100%", border: `1px solid ${LINE}`, borderRadius: 3, overflow: "hidden", flex: "1 1 0", minHeight: 0, display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
+          <div style={{ display: "flex", background: band, height: "6mm", flexShrink: 0, borderBottom: `1.5px solid ${accent}` }}>
             <div style={th({ width: COL_NO, justifyContent: "center", padding: 0 })}>No</div>
             <div style={th({ flex: 1 })}>商品名</div>
                         <div style={th({ width: COL_QT, justifyContent: "flex-end" })}>数量</div>
@@ -129,26 +129,26 @@ export default function DeliveryNoteSheet({
           </div>
 
           {items.map((i, n) => (
-            <div key={i.id} style={{ display: "flex", alignItems: "center", borderTop: n ? `1px solid ${LINE}` : "none", height: ROW_H, background: n % 2 ? SOFT : "#fff" }}>
+            <div key={i.id} style={{ display: "flex", alignItems: "center", borderTop: n ? `1px solid ${LINE}` : "none", flex: "1 1 0", minHeight: 0, overflow: "hidden", background: n % 2 ? SOFT : "#fff" }}>
               <div style={td({ width: COL_NO, justifyContent: "center", padding: 0, fontSize: 10, color: "#000" })}>{(((pageNum ?? 1) - 1) * FIXED_ROWS) + n + 1}</div>
-              <div style={td({ flex: 1, minWidth: 0, alignItems: "flex-start", flexDirection: "column", justifyContent: "center" })}>
-                <div style={{ fontSize: 13.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%" }}>{i.product_name || "—"}</div>
-                {i.lot_number && <div style={{ fontSize: 9.5, color: "#000", whiteSpace: "nowrap", marginTop: 2 }}>LOT: {i.lot_number}</div>}
-                {i.note && <div style={{ fontSize: 10, color: "#000", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%", marginTop: 1 }}>備考: {i.note}</div>}
+              <div style={td({ flex: 1, minWidth: 0, gap: 6, whiteSpace: "nowrap" })}>
+                <span style={{ fontSize: 12.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{i.product_name || "—"}</span>
+                {i.lot_number && <span style={{ fontSize: 9, flexShrink: 0 }}>LOT: {i.lot_number}</span>}
+                {i.note && <span style={{ fontSize: 9, overflow: "hidden", textOverflow: "ellipsis", maxWidth: "40%", flexShrink: 0 }}>備考: {i.note}</span>}
               </div>
-              <div style={td({ width: COL_QT, justifyContent: "flex-end", fontWeight: 700, fontSize: 15 })}>{i.quantity}</div>
+              <div style={td({ width: COL_QT, justifyContent: "flex-end", fontWeight: 700, fontSize: 13.5 })}>{i.quantity}</div>
               <div style={td({ width: COL_UP, justifyContent: "flex-end" })}>{fmtYen(i.price)}</div>
-              <div style={td({ width: COL_AM, justifyContent: "flex-end", fontWeight: 700, fontSize: 15 })}>{fmtYen(Number(i.quantity) * Number(i.price))}</div>
+              <div style={td({ width: COL_AM, justifyContent: "flex-end", fontWeight: 700, fontSize: 13.5 })}>{fmtYen(Number(i.quantity) * Number(i.price))}</div>
             </div>
           ))}
 
           {Array.from({ length: emptyRows }).map((_, idx) => (
-            <div key={`e-${idx}`} style={{ height: ROW_H, borderTop: `1px solid ${LINE}`, background: (items.length + idx) % 2 ? SOFT : "#fff" }} />
+            <div key={`e-${idx}`} style={{ flex: "1 1 0", minHeight: 0, borderTop: `1px solid ${LINE}`, background: (items.length + idx) % 2 ? SOFT : "#fff" }} />
           ))}
         </div>
 
         {/* 受領印 + 合計 */}
-        <div style={{ display: "flex", alignItems: "flex-end", gap: 10, marginTop: 4 }}>
+        <div style={{ display: "flex", alignItems: "flex-end", gap: 10, marginTop: 4, flexShrink: 0 }}>
           {isCopy && (
             <div style={{ display: "flex", gap: 6 }}>
               <div style={{ textAlign: "center", border: `1px solid ${INK}`, borderRadius: 3, padding: "1px 4px", minWidth: 54 }}>
