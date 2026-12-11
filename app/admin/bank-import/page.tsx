@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { supabase } from "@/lib/supabase"
+import { supabase, fetchAllData } from "@/lib/supabase"
 import { fmtYen } from "@/lib/invoice"
 import { parseCSV } from "@/lib/csv"
 
@@ -51,7 +51,7 @@ export default function BankImportPage() {
   async function fetchData(opts?: { silent?: boolean }) {
     if (!opts?.silent) setLoading(true)
     const [i, c] = await Promise.all([
-      supabase.from("invoices").select("id,clinic_id,invoice_number,total,paid_amount,status,due_date").neq("status", "cancelled").limit(50000),
+      fetchAllData("invoices", "id,clinic_id,invoice_number,total,paid_amount,status,due_date", (q: any) => q.neq("status", "cancelled")),
       supabase.from("clinics").select("id,name").limit(50000),
     ])
     setInvoices((i.data as Invoice[]) || [])

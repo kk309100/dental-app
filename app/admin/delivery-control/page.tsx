@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { supabase, fetchAll } from "@/lib/supabase"
+import { supabase, fetchAll, fetchAllData } from "@/lib/supabase"
 
 export default function DeliveryControlPage() {
   const [orders, setOrders] = useState<any[]>([])
@@ -19,11 +19,7 @@ export default function DeliveryControlPage() {
 
   async function fetchData() {
     // 全件取得→クライアントで表記ゆれ「納品済」も除外（.neq だと「納品済」を取り逃す）
-    const { data: ordersDataAll } = await supabase
-      .from("orders")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(50000)
+    const { data: ordersDataAll } = await fetchAllData("orders", "*", (q: any) => q.order("created_at", { ascending: false }))
     const ordersData = (ordersDataAll || []).filter(
       (o: any) => !["納品済み", "納品済"].includes(o.status)
     )

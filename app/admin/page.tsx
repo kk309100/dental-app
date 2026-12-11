@@ -23,7 +23,7 @@ export default function AdminHomePage() {
     // products は1万件を超えるため、Supabase既定の1000件上限に引っかからないよう fetchAll でページング取得する
     const [o, i, p] = await Promise.all([
       fetchAllData("orders", "id,status,invoice_id"),
-      supabase.from("invoices").select("id,status").limit(50000),
+      fetchAllData("invoices", "id,status"),
       fetchAll("products", "id,stock,reorder_level"),
     ])
     setOrders((o.data as Order[]) || [])

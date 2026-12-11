@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { supabase } from "@/lib/supabase"
+import { supabase, fetchAllData } from "@/lib/supabase"
 import { fmtYen } from "@/lib/invoice"
 
 type SupplierInvoice = {
@@ -59,7 +59,7 @@ export default function SupplierInvoicesPage() {
   async function fetchData() {
     setLoading(true)
     const [inv, sup] = await Promise.all([
-      supabase.from("supplier_invoices").select("*").order("invoice_date", { ascending: false }).limit(50000),
+      fetchAllData("supplier_invoices", "*", (q: any) => q.order("invoice_date", { ascending: false })),
       supabase.from("suppliers").select("id,name").order("name").limit(50000),
     ])
     setInvoices((inv.data as SupplierInvoice[]) || [])

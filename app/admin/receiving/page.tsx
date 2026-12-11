@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import { remainingNeed, allocateStockToWaitingOrders } from "@/lib/order-stock"
 import SupplierSearchSelect from "../_components/SupplierSearchSelect"
 import { shipOrders } from "@/lib/shipment"
-import { supabase, fetchAll } from "@/lib/supabase"
+import { supabase, fetchAll, fetchAllData, fetchInChunks } from "@/lib/supabase"
 import { fmtYen, ymd, parseDbDate } from "@/lib/invoice"
 
 type Product = {
@@ -67,7 +67,7 @@ export default function ReceivingPage() {
     const { data: ms } = await supabase.from("master_products").select("id,jan").in("jan", variants)
     if (!ms || ms.length === 0) return
     const masterJan = new Map(ms.map(m => [m.id as string, normJan(m.jan as string)]))
-    const { data: ps } = await supabase.from("products").select("id,master_product_id").in("master_product_id", Array.from(masterJan.keys()))
+    const { data: ps } = await fetchInChunks("products", "id,master_product_id", "master_product_id", Array.from(masterJan.keys()))
     const next = new Map(janViaMaster)
     for (const p of ps || []) { const jan = masterJan.get(p.master_product_id as string); if (jan && !next.has(jan)) next.set(jan, p.id as string) }
     if (next.size !== janViaMaster.size) setJanViaMaster(next)
@@ -85,8 +85,8 @@ export default function ReceivingPage() {
     ;(async () => {
       try {
         // pack_factor の列がまだ無いときは、その列なしで読む
-        let res = await supabase.from("supplier_product_aliases").select("alias_key,product_id,times,pack_factor").eq("supplier_id", supplierId).limit(20000)
-        if (res.error) res = await supabase.from("supplier_product_aliases").select("alias_key,product_id,times").eq("supplier_id", supplierId).limit(20000) as typeof res
+        let res = await fetchAllData("supplier_product_aliases", "alias_key,product_id,times,pack_factor", (q: any) => q.eq("supplier_id", supplierId))
+        if (res.error) res = await fetchAllData("supplier_product_aliases", "alias_key,product_id,times", (q: any) => q.eq("supplier_id", supplierId)) as typeof res
         if (res.error || !alive) return
         setAliasMap(new Map((res.data || []).map((a: { alias_key: string; product_id: string; times: number; pack_factor?: number | null }) => [a.alias_key, { productId: a.product_id, times: Number(a.times || 1), packFactor: a.pack_factor && Number(a.pack_factor) > 1 ? Number(a.pack_factor) : undefined }])))
       } catch { /* 表がまだ無いときは、記録なしで動く */ }
@@ -691,10 +691,7 @@ export default function ReceivingPage() {
     if (stockedProductIds.length > 0) {
       try {
         // 未納品注文（表記ゆれ「納品済」も除外。完了系を除いた active のみ）
-        const { data: allOrders } = await supabase
-          .from("orders")
-          .select("id,clinic_id,status,total_price,delivery_number")
-          .limit(50000)
+        const { data: allOrders } = await fetchAllData("orders", "id,clinic_id,status,total_price,delivery_number")
         const pendingOrders = (allOrders || []).filter(
           (o: any) => !["納品済み", "納品済", "キャンセル", "取消"].includes(o.status)
         )
@@ -703,30 +700,20 @@ export default function ReceivingPage() {
         if (pendingOrderIds.length === 0) pendingLookupOk = true
         if (pendingOrderIds.length > 0) {
           // 入庫商品を含む注文だけに絞り込み
-          const { data: hitItems } = await supabase
-            .from("order_items")
-            .select("order_id,product_id,quantity")
-            .in("order_id", pendingOrderIds)
-            .in("product_id", stockedProductIds)
-            .limit(50000)
+          const { data: pendingItems } = await fetchInChunks("order_items", "order_id,product_id,quantity", "order_id", pendingOrderIds)
+          const stocked = new Set(stockedProductIds)
+          const hitItems = (pendingItems || []).filter((it: any) => stocked.has(it.product_id))
           ;(hitItems || []).forEach((it: any) => { if (it.product_id) productIdsWithPendingOrder.add(it.product_id) })
           pendingLookupOk = true
           const affectedOrderIds = Array.from(new Set((hitItems || []).map((it: any) => it.order_id)))
 
           if (affectedOrderIds.length > 0) {
             // 全 items を取得（影響注文の全行を見て出荷可否判定）
-            const { data: allItemsForAffected } = await supabase
-              .from("order_items")
-              .select("id,order_id,product_id,quantity,stock_deducted")
-              .in("order_id", affectedOrderIds)
-              .limit(50000)
+            const { data: allItemsForAffected } = await fetchInChunks("order_items", "id,order_id,product_id,quantity,stock_deducted", "order_id", affectedOrderIds)
 
             // 必要な全 product_id の現在庫を取得
             const allProductIds = Array.from(new Set((allItemsForAffected || []).map((it: any) => it.product_id).filter(Boolean)))
-            const { data: prodStocks } = await supabase
-              .from("products")
-              .select("id,stock")
-              .in("id", allProductIds)
+            const { data: prodStocks } = await fetchInChunks("products", "id,stock", "id", allProductIds)
             const stockMap = new Map<string, number>((prodStocks || []).map((p: any) => [p.id, Number(p.stock || 0)]))
 
             // 医院名取得

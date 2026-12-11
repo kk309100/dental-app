@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
-import { supabase } from "@/lib/supabase"
+import { supabase, fetchAllData } from "@/lib/supabase"
 import { toCSV, downloadCSV } from "@/lib/csv"
 
 const C = {
@@ -78,10 +78,7 @@ export default function StocktakeReportPage() {
     } catch {}
 
     // price-list.json に無い商品はproductsテーブルのcostで補完
-    const { data: prodData } = await supabase
-      .from("products")
-      .select("name,barcode,cost")
-      .limit(50000)
+    const { data: prodData } = await fetchAllData("products", "name,barcode,cost")
     for (const p of (prodData as any[]) || []) {
       if (p.barcode && p.cost && !pm[p.barcode]) pm[p.barcode] = p.cost
       if (p.name    && p.cost && !pm[p.name])    pm[p.name]    = p.cost

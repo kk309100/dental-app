@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import ClinicSelect from "@/app/components/ClinicSelect"
-import { supabase } from "@/lib/supabase"
+import { supabase, fetchAllData } from "@/lib/supabase"
 import { fmtYen, fmtDate, parseDbDate, type InvoiceStatus } from "@/lib/invoice"
 import Link from "next/link"
 
@@ -58,9 +58,7 @@ export default function PaymentsPage() {
   async function fetchData() {
     setLoading(true)
     const [iv, cl, py] = await Promise.all([
-      supabase.from("invoices").select("*")
-        .in("status", ["issued", "partial"])
-        .order("due_date", { ascending: true, nullsFirst: false }),
+      fetchAllData("invoices", "*", (q: any) => q.in("status", ["issued", "partial"]).order("due_date", { ascending: true, nullsFirst: false })),
       supabase.from("clinics").select("id,name,payment_method").order("name").limit(50000),
       supabase.from("invoice_payments").select("*").limit(50000),
     ])

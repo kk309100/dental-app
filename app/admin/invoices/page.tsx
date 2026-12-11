@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import ClinicSelect from "@/app/components/ClinicSelect"
 import { deleteInvoice } from "@/lib/invoice-delete"
-import { supabase } from "@/lib/supabase"
+import { supabase, fetchAllData } from "@/lib/supabase"
 import { fmtYen, fmtDate, INVOICE_STATUSES, type InvoiceStatus } from "@/lib/invoice"
 import Link from "next/link"
 import { GroupViewTabs, useGroupView, type GroupableRow } from "@/app/components/GroupViewTabs"
@@ -56,7 +56,7 @@ export default function InvoicesPage() {
   async function fetchData(opts?: { silent?: boolean }) {
     if (!opts?.silent) setLoading(true)
     const [i, c] = await Promise.all([
-      supabase.from("invoices").select("*").order("issue_date", { ascending: false }).limit(50000),
+      fetchAllData("invoices", "*", (q: any) => q.order("issue_date", { ascending: false })),
       supabase.from("clinics").select("id,name,payment_method").order("name").limit(50000),
     ])
     setInvoices((i.data as Invoice[]) || [])

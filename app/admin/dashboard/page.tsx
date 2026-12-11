@@ -24,7 +24,7 @@ export default function AdminDashboard() {
     // products は1万件を超えるため、Supabase既定の1000件上限に引っかからないよう fetchAll でページング取得する
     const [o, i, p, c] = await Promise.all([
       fetchAllData("orders", "id,clinic_id,status,created_at,total_price,invoice_id"),
-      supabase.from("invoices").select("id,clinic_id,invoice_number,issue_date,total,status").order("issue_date", { ascending: false }).limit(50000),
+      fetchAllData("invoices", "id,clinic_id,invoice_number,issue_date,total,status", (q: any) => q.order("issue_date", { ascending: false })),
       fetchAll("products", "id,name,stock,reorder_level"),
       supabase.from("clinics").select("id,name,corporate_name").limit(50000),
     ])

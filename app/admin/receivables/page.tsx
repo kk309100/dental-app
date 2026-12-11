@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { supabase } from "@/lib/supabase"
+import { supabase, fetchAllData } from "@/lib/supabase"
 import { fmtYen } from "@/lib/invoice"
 
 type Invoice = { id: string; clinic_id: string | null; invoice_number: string; issue_date: string; due_date: string | null; total: number; status: string; paid_amount: number | null }
@@ -23,7 +23,7 @@ export default function ReceivablesPage() {
   async function fetchData() {
     setLoading(true)
     const [i, c] = await Promise.all([
-      supabase.from("invoices").select("id,clinic_id,invoice_number,issue_date,due_date,total,status,paid_amount").neq("status", "cancelled").limit(50000),
+      fetchAllData("invoices", "id,clinic_id,invoice_number,issue_date,due_date,total,status,paid_amount", (q: any) => q.neq("status", "cancelled")),
       supabase.from("clinics").select("id,name,corporate_name").limit(50000),
     ])
     setInvoices((i.data as Invoice[]) || [])

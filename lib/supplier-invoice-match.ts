@@ -16,7 +16,7 @@
 //   - no_product: 自社商品マスタに該当無し
 //   - unmatched: stock_receipts に対応する入荷記録なし
 
-import { supabase, fetchAll } from "@/lib/supabase"
+import { supabase, fetchAll, fetchAllData } from "@/lib/supabase"
 import { parseDbDate } from "@/lib/invoice"
 
 export type SupplierInvoiceItem = {
@@ -227,9 +227,7 @@ export async function runAutoMatch(supplierInvoiceId: string): Promise<{
   unmatched: number
 }> {
   // 請求書ヘッダ取得
-  const { data: invHead } = await supabase.from("supplier_invoices")
-    .select("supplier_id,period_start,period_end")
-    .eq("id", supplierInvoiceId).single()
+  const { data: invHead } = await supabase.from("supplier_invoices").select("supplier_id,period_start,period_end").eq("id", supplierInvoiceId).single()
   if (!invHead) throw new Error("請求書が見つかりません")
   const supplierId = invHead.supplier_id
 
@@ -241,16 +239,11 @@ export async function runAutoMatch(supplierInvoiceId: string): Promise<{
   const allItems = (items as SupplierInvoiceItem[]) || []
 
   // products
-  const { data: prodData } = await supabase.from("products")
-    .select("id,name,product_code,barcode,manufacturer")
-    .limit(50000)
+  const { data: prodData } = await fetchAllData("products", "id,name,product_code,barcode,manufacturer")
   const products = (prodData as Product[]) || []
 
   // aliases
-  const { data: aliasData } = await supabase.from("supplier_product_aliases")
-    .select("supplier_id,supplier_product_code,supplier_product_name,product_id")
-    .eq("supplier_id", supplierId)
-    .limit(50000)
+  const { data: aliasData } = await fetchAllData("supplier_product_aliases", "supplier_id,supplier_product_code,supplier_product_name,product_id", (q: any) => q.eq("supplier_id", supplierId))
   const aliases = (aliasData as Alias[]) || []
 
   // 期間内の stock_receipts
