@@ -3,7 +3,7 @@
 import { use, useEffect, useState } from "react"
 import Link from "next/link"
 import { supabase } from "@/lib/supabase"
-import DeliveryNoteSheet from "@/app/components/DeliveryNoteSheet"
+import DeliveryNoteSheet, { FIXED_ROWS } from "@/app/components/DeliveryNoteSheet"
 
 type Order = { id: string; clinic_id: string; created_at: string; delivered_at: string | null; total_price: number; delivery_number: string | null; sales_rep: string | null; note: string | null; status: string }
 type Item = { id: string; order_id: string; product_name: string | null; quantity: number; price: number; lot_number?: string | null }
@@ -64,7 +64,7 @@ export default function DeliveryDetail({ params }: { params: Promise<{ orderId: 
   // LOTが設定された item を作成（印刷用）
   const itemsWithLot = items.map(it => ({ ...it, lot_number: lotMap[it.id] || it.lot_number || null }))
 
-  const ITEMS_PER_PAGE = 10
+  const ITEMS_PER_PAGE = FIXED_ROWS   // 用紙の半分に入る行数（超える分は次のページへ）
   const pages: Item[][] = []
   for (let i = 0; i < Math.max(1, itemsWithLot.length); i += ITEMS_PER_PAGE) {
     pages.push(itemsWithLot.slice(i, i + ITEMS_PER_PAGE))
@@ -153,6 +153,10 @@ export default function DeliveryDetail({ params }: { params: Promise<{ orderId: 
           key={idx}
           order={order}
           items={pageItems}
+          allItems={itemsWithLot}   // 合計は、全ページ分で出す
+          pageNum={idx + 1}
+          totalPages={pages.length}
+          isLastSheet={idx === pages.length - 1}
           clinic={clinic}
           receiveToken={receiveToken}
         />
@@ -165,6 +169,9 @@ export default function DeliveryDetail({ params }: { params: Promise<{ orderId: 
           body { background: #fff !important; }
           .no-print { display: none !important; }
           @page { size: A4; margin: 0; }
+          .admin-layout-header, .mobile-spacer { display: none !important; }
+          .delivery-page { break-after: page; page-break-after: always; margin: 0 !important; }
+          .delivery-page-last { break-after: auto !important; page-break-after: auto !important; }
         }
         @media screen {
           body { background: #f3f4f6; }
