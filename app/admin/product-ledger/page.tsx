@@ -9,10 +9,23 @@ import { applyProductSearch } from "@/lib/product-search"
 import { fmtYen, parseDbDate } from "@/lib/invoice"
 import { downloadCSV, toCSV } from "@/lib/csv"
 
-type Product = { id: string; name: string; product_code: string | null; stock: number | null; manufacturer: string | null }
+type Product = { id: string; name: string; product_code: string | null; stock: number | null; manufacturer: string | null; cost: number | null; price: number | null }
 type Row = { id: string; date: string; type: string; party: string; note: string; qty: number; price: number | null; balance: number }
-const COLS = "id,name,product_code,stock,manufacturer"
+const COLS = "id,name,product_code,stock,manufacturer,cost,price"
 const dayOf = (v: string) => parseDbDate(v).toLocaleDateString("sv-SE")   // YYYY-MM-DD（日本の日付）
+
+// よく使う期間
+function periods() {
+  const n = new Date(), y = n.getFullYear(), m = n.getMonth()
+  const d = (x: Date) => x.toLocaleDateString("sv-SE")
+  return [
+    { label: "今月", from: d(new Date(y, m, 1)), to: d(new Date(y, m + 1, 0)) },
+    { label: "先月", from: d(new Date(y, m - 1, 1)), to: d(new Date(y, m, 0)) },
+    { label: "3か月", from: d(new Date(y, m - 2, 1)), to: d(new Date(y, m + 1, 0)) },
+    { label: "今年", from: `${y}-01-01`, to: `${y}-12-31` },
+    { label: "全部", from: "", to: "" },
+  ]
+}
 
 export default function ProductLedgerPage() {
   const [q, setQ] = useState("")
@@ -70,7 +83,9 @@ export default function ProductLedgerPage() {
           const it: any = itemBy.get(m.ref_id), o: any = it && orderBy.get(it.order_id)
           if (o) { party = (clinicBy.get(o.clinic_id) as any)?.name || ""; note = o.delivery_number || note; price = it.price ?? null }
         } else if (m.movement_type === "入庫" || m.movement_type === "仕入返品") {
-          const r: any = rc.find((x: any) => !used.has(x.id) && Number(x.quantity) === qty && dayOf(x.created_at) === dayOf(m.occurred_at))
+          const free = rc.filter((x: any) => !used.has(x.id) && Number(x.quantity) === qty)
+          const gap = (x: any) => Math.abs(Date.parse(dayOf(x.created_at)) - Date.parse(dayOf(m.occurred_at))) / 86400000
+          const r: any = free.find((x: any) => gap(x) === 0) || free.find((x: any) => gap(x) <= 3)
           if (r) { used.add(r.id); party = (supBy.get(r.supplier_id) as any)?.name || "（仕入先なし）"; price = r.unit_price ?? null; note = r.memo || note }
         }
         balance += qty
@@ -93,7 +108,7 @@ export default function ProductLedgerPage() {
     if (!product) return
     downloadCSV(`商品元帳_${product.product_code || product.name}.csv`, toCSV(shown.map(r => ({
       日付: r.date, 区分: r.type, 相手先: r.party, "伝票・メモ": r.note,
-      入: r.qty > 0 ? r.qty : "", 出: r.qty < 0 ? -r.qty : "", 残: r.balance, 単価: r.price ?? "",
+      入: r.qty > 0 ? r.qty : "", 出: r.qty < 0 ? -r.qty : "", 残: r.balance, 単価: r.price ?? "", 金額: r.price == null ? "" : r.price * Math.abs(r.qty),
     }))))
   }
 
@@ -118,6 +133,20 @@ export default function ProductLedgerPage() {
         )}
       </div>
 
+      <div className="bg-white border border-gray-200 rounded-lg p-3 space-y-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <b>期間</b>
+          <input type="date" value={from} onChange={e => setFrom(e.target.value)} className="border-2 border-gray-300 rounded px-2 py-2 bg-white" />
+          〜
+          <input type="date" value={to} onChange={e => setTo(e.target.value)} className="border-2 border-gray-300 rounded px-2 py-2 bg-white" />
+        </div>
+        <div className="flex gap-2 flex-wrap no-print">
+          {periods().map(p => (
+            <button key={p.label} onClick={() => { setFrom(p.from); setTo(p.to) }} className={"px-3 py-2 rounded border-2 font-bold text-sm " + (from === p.from && to === p.to ? "bg-blue-600 border-blue-600 text-white" : "bg-white border-gray-300 text-gray-700")}>{p.label}</button>
+          ))}
+        </div>
+      </div>
+
       {loading && <p className="text-gray-400 py-8 text-center">読み込み中…</p>}
       {product && !loading && (
         <>
@@ -125,20 +154,19 @@ export default function ProductLedgerPage() {
             <p className="text-lg font-bold">{product.name}</p>
             <p className="text-sm text-gray-500">{product.product_code}　{product.manufacturer}</p>
             <p className="text-sm mt-1">今の在庫 <b className="text-xl">{product.stock ?? 0}</b>　／　表の入 {inTotal}・出 {outTotal}</p>
+            <p className="text-sm">今の仕入単価 <b>{product.cost == null ? "未登録" : fmtYen(product.cost)}</b>　／　定価（販売単価） <b>{product.price == null ? "未登録" : fmtYen(product.price)}</b></p>
           </div>
-          <div className="flex items-center gap-2 flex-wrap no-print text-sm">
-            期間 <input type="date" value={from} onChange={e => setFrom(e.target.value)} className="border rounded px-2 py-1 bg-white" />
-            〜 <input type="date" value={to} onChange={e => setTo(e.target.value)} className="border rounded px-2 py-1 bg-white" />
-            <button onClick={() => window.print()} className="ml-auto px-3 py-2 bg-gray-900 text-white rounded font-bold">印刷</button>
-            <button onClick={exportCSV} className="px-3 py-2 border border-gray-300 bg-white rounded font-bold">CSV</button>
+          <div className="flex justify-end gap-2 no-print">
+            <button onClick={() => window.print()} className="px-3 py-2 bg-gray-900 text-white rounded font-bold text-sm">印刷</button>
+            <button onClick={exportCSV} className="px-3 py-2 border border-gray-300 bg-white rounded font-bold text-sm">CSV</button>
           </div>
           <div className="bg-white border border-gray-200 rounded-lg overflow-auto">
             <table className="w-full text-sm">
               <thead className="bg-gray-100 text-left">
-                <tr><th className={th}>日付</th><th className={th}>区分</th><th className={th}>相手先</th><th className={th}>伝票・メモ</th><th className={th + " text-right"}>入</th><th className={th + " text-right"}>出</th><th className={th + " text-right"}>残</th><th className={th + " text-right"}>単価</th></tr>
+                <tr><th className={th}>日付</th><th className={th}>区分</th><th className={th}>相手先</th><th className={th}>伝票・メモ</th><th className={th + " text-right"}>入</th><th className={th + " text-right"}>出</th><th className={th + " text-right"}>残</th><th className={th + " text-right"}>単価</th><th className={th + " text-right"}>金額</th></tr>
               </thead>
               <tbody>
-                <tr><td className={td} colSpan={6}>繰越</td><td className={td + " text-right font-bold"}>{carried}</td><td className={td} /></tr>
+                <tr><td className={td} colSpan={6}>繰越</td><td className={td + " text-right font-bold"}>{carried}</td><td className={td} colSpan={2} /></tr>
                 {shown.map(r => (
                   <tr key={r.id}>
                     <td className={td + " whitespace-nowrap"}>{r.date}</td>
@@ -149,6 +177,7 @@ export default function ProductLedgerPage() {
                     <td className={td + " text-right text-red-600 font-bold"}>{r.qty < 0 ? -r.qty : ""}</td>
                     <td className={td + " text-right font-bold"}>{r.balance}</td>
                     <td className={td + " text-right"}>{r.price == null ? "" : fmtYen(r.price)}</td>
+                    <td className={td + " text-right"}>{r.price == null ? "" : fmtYen(r.price * Math.abs(r.qty))}</td>
                   </tr>
                 ))}
               </tbody>
