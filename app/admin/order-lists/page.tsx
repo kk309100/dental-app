@@ -1,20 +1,21 @@
 "use client"
 
-// 固定の商品リストから注文する。リストを作って商品を登録しておき、数量を入れて注文画面へ引き継ぐ。
+// テンプレート注文。紙の注文書のような一覧に数量を入れて、この画面でそのまま注文を作る。
+// テンプレートは order_lists / order_list_items に保存する。
 import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
 import { supabase, fetchAll, fetchInChunks } from "@/lib/supabase"
 import { applyProductSearch } from "@/lib/product-search"
 import { fmtYen } from "@/lib/invoice"
+import { bulkUpsertClinicPrices, defaultSellPrice, type ClinicPrice, type ClinicPriceRule } from "@/lib/pricing"
+import { poolFromOrders } from "@/lib/po-pool"
 
 type List = { id: string; name: string }
 type Item = { id: string; product_id: string; sort_no: number }
-type Product = { id: string; name: string; product_code: string | null; price: number | null }
-type Clinic = { id: string; name: string }
-const COLS = "id,name,product_code,price"
+type Product = { id: string; name: string; product_code: string | null; price: number | null; cost: number | null }
+type Clinic = ClinicPriceRule & { id: string; name: string }
+const COLS = "id,name,product_code,price,cost"
 
 export default function OrderListsPage() {
-  const router = useRouter()
   const [lists, setLists] = useState<List[]>([])
   const [listId, setListId] = useState("")
   const [items, setItems] = useState<Item[]>([])
@@ -26,6 +27,11 @@ export default function OrderListsPage() {
   const [q, setQ] = useState("")
   const [found, setFound] = useState<Product[]>([])
   const [error, setError] = useState("")
+  const [remembered, setRemembered] = useState<Map<string, number>>(new Map())  // その医院に前回売った価格
+  const [prices, setPrices] = useState<Record<string, number>>({})              // この画面で直した単価
+  const [poolNow, setPoolNow] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const clinic = clinics.find(c => c.name === clinicName)
 
   async function loadLists() {
     const { data, error } = await supabase.from("order_lists").select("id,name").order("name")
@@ -41,9 +47,18 @@ export default function OrderListsPage() {
   }
   useEffect(() => {
     loadLists()
-    fetchAll("clinics", "id,name", (x: any) => x.order("name").order("id")).then(c => setClinics(c as Clinic[]))
+    fetchAll("clinics", "*", (x: any) => x.order("name").order("id")).then(c => setClinics(c as Clinic[]))
   }, [])
-  useEffect(() => { setQty({}); loadItems(listId) }, [listId])
+  useEffect(() => { setQty({}); setPrices({}); loadItems(listId) }, [listId])
+  useEffect(() => {
+    setRemembered(new Map()); setPrices({})
+    if (!clinic?.id) return
+    let stop = false
+    fetchAll("clinic_prices", "product_id,unit_price", (x: any) => x.eq("clinic_id", clinic.id).order("product_id")).then(rows => {
+      if (!stop) setRemembered(new Map((rows as ClinicPrice[]).map(r => [r.product_id, Number(r.unit_price)])))
+    })
+    return () => { stop = true }
+  }, [clinic?.id])
   useEffect(() => {
     if (!q.trim()) { setFound([]); return }
     let stop = false
@@ -55,21 +70,21 @@ export default function OrderListsPage() {
   }, [q])
 
   async function createList() {
-    const name = prompt("新しいリストの名前（例：矯正セット、いつもの消耗品）")?.trim()
+    const name = prompt("新しいテンプレートの名前（例：矯正セット、いつもの消耗品）")?.trim()
     if (!name) return
     const { data, error } = await supabase.from("order_lists").insert({ name }).select("id").single()
     if (error || !data) { alert("作れませんでした: " + error?.message); return }
     await loadLists(); setListId(data.id); setEditing(true)
   }
   async function renameList() {
-    const name = prompt("リストの名前", lists.find(l => l.id === listId)?.name)?.trim()
+    const name = prompt("テンプレートの名前", lists.find(l => l.id === listId)?.name)?.trim()
     if (!name) return
     const { error } = await supabase.from("order_lists").update({ name }).eq("id", listId)
     if (error) alert("変更できませんでした: " + error.message)
     await loadLists()
   }
   async function deleteList() {
-    if (!confirm(`リスト「${lists.find(l => l.id === listId)?.name}」を削除しますか？（商品や注文は消えません）`)) return
+    if (!confirm(`テンプレート「${lists.find(l => l.id === listId)?.name}」を削除しますか？（商品や注文は消えません）`)) return
     const { error } = await supabase.from("order_lists").delete().eq("id", listId)
     if (error) { alert("削除できませんでした: " + error.message); return }
     setListId(""); setEditing(false); await loadLists()
@@ -95,35 +110,87 @@ export default function OrderListsPage() {
     }
   }
 
-  const picked = items.filter(i => (qty[i.product_id] || 0) > 0)
-  function toOrder() {
-    const clinic = clinics.find(c => c.name === clinicName)
+  const priceOf = (id: string) => {
+    const p = products.get(id)
+    return prices[id] ?? (p ? defaultSellPrice(clinic, p, remembered.get(id)) : 0)
+  }
+  const picked = items.filter(i => (qty[i.product_id] || 0) > 0 && products.has(i.product_id))
+  const total = picked.reduce((s, i) => s + priceOf(i.product_id) * qty[i.product_id], 0)
+
+  async function createOrder() {
     if (!clinic) { alert("医院を選んでください"); return }
     if (picked.length === 0) { alert("数量を入れてください"); return }
-    const param = picked.map(i => `${i.product_id}:${qty[i.product_id]}`).join(";")
-    router.push(`/admin/orders/new?clinic=${clinic.id}&items=${encodeURIComponent(param)}`)
+    if (!confirm(`${clinic.name} の注文を作ります（${picked.length}品、合計 ${fmtYen(total)}）。よろしいですか？`)) return
+    setSaving(true)
+    try {
+      const now = new Date()
+      const pad = (n: number) => String(n).padStart(2, "0")
+      const day = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString()
+      const { count } = await supabase.from("orders").select("id", { count: "exact", head: true }).gte("created_at", start)
+      const deliveryNumber = `DN-${day}-${String((count || 0) + 1).padStart(4, "0")}-${Math.floor(Math.random() * 900) + 100}`
+      const { data: order, error: oe } = await supabase.from("orders").insert({
+        clinic_id: clinic.id, status: "注文受付", total_price: total,
+        delivery_number: deliveryNumber, source: "admin",
+        note: `テンプレート「${lists.find(l => l.id === listId)?.name}」から作成`,
+      }).select().single()
+      if (oe || !order) throw new Error(oe?.message || "注文作成失敗")
+      const lines = picked.map(i => ({
+        order_id: order.id, product_id: i.product_id, product_name: products.get(i.product_id)!.name,
+        quantity: qty[i.product_id], price: priceOf(i.product_id),
+      }))
+      const { error: ie } = await supabase.from("order_items").insert(lines)
+      if (ie) {
+        await supabase.from("orders").delete().eq("id", order.id)   // 中身のない注文を残さない
+        throw new Error(ie.message)
+      }
+      await bulkUpsertClinicPrices(clinic.id, lines.map(l => ({ product_id: l.product_id, price: l.price })))
+      // 在庫が足りない分を発注プールへ（失敗しても注文は作成済み）
+      let msg = ""
+      if (poolNow) {
+        try {
+          await supabase.from("orders").update({ status: "準備中" }).eq("id", order.id)
+          const r = await poolFromOrders([order.id])
+          const added = r.pos.reduce((t, p) => t + p.added_items, 0)
+          msg = added > 0 ? `\n発注プールに ${added}品 入れました。` : "\n発注プールに入れた商品はありません。"
+          if (r.skippedNoSupplier > 0) msg += `\n⚠ 仕入先が決まらない ${r.skippedNoSupplier}品は、注文一覧の「プール」から仕入先を選んでください`
+          if (r.errors.length) msg += "\n⚠ " + r.errors.join(" / ")
+        } catch (e) {
+          msg = "\n⚠ 発注プールへの追加に失敗しました（注文は作成済みです）: " + (e as Error).message
+        }
+      }
+      alert(`✅ 注文を作成しました（${deliveryNumber}）${msg}`)
+      setQty({}); setPrices({}); setClinicName("")
+    } catch (e) {
+      alert("エラー: " + (e as Error).message)
+    } finally {
+      setSaving(false)
+    }
   }
 
   const input = "border-2 border-gray-300 rounded-lg bg-white px-3 py-3 text-lg"
   const btn = "px-4 py-3 rounded-lg border-2 font-bold"
   return (
     <div className="max-w-3xl mx-auto space-y-3 pb-28">
-      <h1 className="text-2xl font-extrabold text-gray-900">商品リストから注文</h1>
-      {error && <p className="text-red-600">{error}</p>}
-      <div className="flex gap-2 flex-wrap">
-        {lists.map(l => (
-          <button key={l.id} onClick={() => { setListId(l.id); setEditing(false) }} className={btn + (l.id === listId ? " bg-blue-600 border-blue-600 text-white" : " bg-white border-gray-300 text-gray-700")}>{l.name}</button>
-        ))}
-        <button onClick={createList} className={btn + " bg-white border-dashed border-blue-400 text-blue-700"}>＋ 新しいリスト</button>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <h1 className="text-2xl font-extrabold text-gray-900">テンプレート注文</h1>
+        <button onClick={createList} className={btn + " bg-white border-dashed border-blue-400 text-blue-700"}>＋ 新しいテンプレート</button>
       </div>
-      {!listId && <p className="text-gray-400 py-8 text-center">{lists.length ? "リストを選んでください" : "「＋ 新しいリスト」で作ります"}</p>}
+      {error && <p className="text-red-600">{error}</p>}
+      <label className="block font-bold">テンプレート
+        <select value={listId} onChange={e => { setListId(e.target.value); setEditing(false) }} className={input + " w-full font-normal"}>
+          <option value="">選んでください</option>
+          {lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+        </select>
+      </label>
+      {!listId && <p className="text-gray-400 py-8 text-center">{lists.length ? "テンプレートを選んでください" : "「＋ 新しいテンプレート」で作ります"}</p>}
 
       {listId && (
         <>
           <div className="flex gap-2 flex-wrap justify-end">
             <button onClick={() => setEditing(e => !e)} className={btn + " bg-white border-gray-300"}>{editing ? "編集を終わる" : "商品を追加・並べ替え"}</button>
             {editing && <button onClick={renameList} className={btn + " bg-white border-gray-300"}>名前を変える</button>}
-            {editing && <button onClick={deleteList} className={btn + " bg-white border-red-300 text-red-600"}>リストを削除</button>}
+            {editing && <button onClick={deleteList} className={btn + " bg-white border-red-300 text-red-600"}>テンプレートを削除</button>}
           </div>
           {editing && (
             <div>
@@ -145,39 +212,68 @@ export default function OrderListsPage() {
               <datalist id="clinic-names">{clinics.map(c => <option key={c.id} value={c.name} />)}</datalist>
             </label>
           )}
-          <div className="bg-white border-2 border-gray-200 rounded-xl divide-y divide-gray-100">
-            {items.map((it, i) => {
-              const p = products.get(it.product_id)
-              const n = qty[it.product_id] || 0
-              const set = (v: number) => setQty(m => ({ ...m, [it.product_id]: Math.max(0, v) }))
-              return (
-                <div key={it.id} className={"flex items-center gap-3 p-3 flex-wrap " + (n > 0 && !editing ? "bg-blue-50" : "")}>
-                  <div className="flex-1 min-w-[180px]">
-                    <p className="font-bold text-lg">{p?.name || "（削除された商品）"}</p>
-                    <p className="text-xs text-gray-500">{p?.product_code}　{fmtYen(p?.price || 0)}</p>
-                  </div>
-                  {editing ? (
-                    <div className="flex gap-1">
-                      <button onClick={() => move(i, -1)} className="w-11 h-11 border-2 border-gray-300 rounded-lg">↑</button>
-                      <button onClick={() => move(i, 1)} className="w-11 h-11 border-2 border-gray-300 rounded-lg">↓</button>
-                      <button onClick={() => removeItem(it.id)} className="px-3 h-11 border-2 border-red-300 text-red-600 rounded-lg font-bold">外す</button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-1">
-                      <button onClick={() => set(n - 1)} className="w-12 h-12 text-2xl border-2 border-gray-300 rounded-lg">−</button>
-                      <input type="number" min={0} value={n || ""} onChange={e => set(Number(e.target.value))} placeholder="0" className="w-20 h-12 text-center text-xl font-bold border-2 border-gray-300 rounded-lg" />
-                      <button onClick={() => set(n + 1)} className="w-12 h-12 text-2xl border-2 border-gray-300 rounded-lg">＋</button>
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-            {items.length === 0 && <p className="text-center text-gray-400 py-6">商品がまだありません。「商品を追加・並べ替え」から入れてください</p>}
-          </div>
+          {items.length === 0 ? (
+            <p className="text-center text-gray-400 py-6">商品がまだありません。「商品を追加・並べ替え」から入れてください</p>
+          ) : (
+            <table className="w-full bg-white border-2 border-gray-400 border-collapse">
+              <thead className="bg-gray-100 text-sm">
+                <tr>
+                  <th className="border border-gray-300 p-2 text-left">商品名</th>
+                  {!editing && <th className="border border-gray-300 p-2 w-28">単価</th>}
+                  {!editing && <th className="border border-gray-300 p-2 w-20">数量</th>}
+                  {!editing && <th className="border border-gray-300 p-2 w-28 hidden sm:table-cell">金額</th>}
+                  {editing && <th className="border border-gray-300 p-2 w-48">並べ替え</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((it, i) => {
+                  const p = products.get(it.product_id)
+                  const n = qty[it.product_id] || 0
+                  return (
+                    <tr key={it.id} className={n > 0 && !editing ? "bg-blue-50" : ""}>
+                      <td className="border border-gray-300 px-2 py-1">
+                        <p className="font-bold">{p?.name || "（削除された商品）"}</p>
+                        <p className="text-xs text-gray-500">{p?.product_code}</p>
+                      </td>
+                      {!editing && (
+                        <td className="border border-gray-300 p-1">
+                          <input type="number" min={0} value={p ? priceOf(it.product_id) : ""} onChange={e => setPrices(m => ({ ...m, [it.product_id]: Math.max(0, Number(e.target.value)) }))} className="w-full h-10 text-right px-1 border border-gray-200 rounded" />
+                        </td>
+                      )}
+                      {!editing && (
+                        <td className="border border-gray-300 p-1">
+                          <input type="number" min={0} inputMode="numeric" disabled={!p} value={n || ""} onChange={e => setQty(m => ({ ...m, [it.product_id]: Math.max(0, Math.floor(Number(e.target.value))) }))}
+                            onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); (document.querySelector(`[data-qty="${i + 1}"]`) as HTMLInputElement | null)?.focus() } }}
+                            data-qty={i} className="w-full h-12 text-center text-xl font-bold border-2 border-gray-400 rounded" />
+                        </td>
+                      )}
+                      {!editing && <td className="border border-gray-300 px-2 text-right tabular-nums hidden sm:table-cell">{n > 0 ? fmtYen(priceOf(it.product_id) * n) : ""}</td>}
+                      {editing && (
+                        <td className="border border-gray-300 p-1">
+                          <div className="flex gap-1 justify-center">
+                            <button onClick={() => move(i, -1)} className="w-11 h-11 border-2 border-gray-300 rounded-lg">↑</button>
+                            <button onClick={() => move(i, 1)} className="w-11 h-11 border-2 border-gray-300 rounded-lg">↓</button>
+                            <button onClick={() => removeItem(it.id)} className="px-3 h-11 border-2 border-red-300 text-red-600 rounded-lg font-bold">外す</button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          )}
           {!editing && items.length > 0 && (
-            <button onClick={toOrder} disabled={picked.length === 0} className="w-full py-5 rounded-xl bg-emerald-600 text-white text-xl font-bold disabled:bg-gray-300">
-              {picked.length}品を注文画面へ
-            </button>
+            <div className="space-y-2">
+              <p className="text-right text-xl font-bold">合計 {fmtYen(total)}</p>
+              <label className="flex items-center justify-end gap-2">
+                <input type="checkbox" checked={poolNow} onChange={e => setPoolNow(e.target.checked)} />
+                不足分を発注プールへ入れる
+              </label>
+              <button onClick={createOrder} disabled={saving || picked.length === 0 || !clinic} className="w-full py-5 rounded-xl bg-emerald-600 text-white text-xl font-bold disabled:bg-gray-300">
+                {saving ? "作成中…" : !clinic ? "医院を選んでください" : `${picked.length}品を注文する`}
+              </button>
+            </div>
           )}
         </>
       )}
