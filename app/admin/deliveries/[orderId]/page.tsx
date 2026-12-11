@@ -4,6 +4,7 @@ import { use, useEffect, useState } from "react"
 import Link from "next/link"
 import { supabase } from "@/lib/supabase"
 import DeliveryNoteSheet, { FIXED_ROWS } from "@/app/components/DeliveryNoteSheet"
+import { ensureReceiveTokens } from "@/lib/receive-slip"
 
 type Order = { id: string; clinic_id: string; created_at: string; delivered_at: string | null; total_price: number; delivery_number: string | null; sales_rep: string | null; note: string | null; status: string }
 type Item = { id: string; order_id: string; product_name: string | null; quantity: number; price: number; lot_number?: string | null }
@@ -24,10 +25,11 @@ export default function DeliveryDetail({ params }: { params: Promise<{ orderId: 
     const { data: o } = await supabase.from("orders").select("*").eq("id", orderId).single()
     if (!o) { setLoading(false); return }
     setOrder(o as Order)
-    if ((o as any).delivery_slip_id) {
-      const { data: sl } = await supabase.from("delivery_slips").select("receive_token").eq("id", (o as any).delivery_slip_id).maybeSingle()
-      setReceiveToken(sl?.receive_token || null)
-    }
+    try {
+      const row = { ...(o as any) }
+      const tokens = await ensureReceiveTokens([row])
+      setReceiveToken(tokens.get(row.delivery_slip_id || "") || null)
+    } catch {}
     const { data: i } = await supabase.from("order_items").select("*").eq("order_id", orderId)
     const itemData = (i as Item[]) || []
     setItems(itemData)

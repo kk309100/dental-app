@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { supabase, fetchAll, fetchInChunks } from "@/lib/supabase"
 import DeliveryNoteSheet from "@/app/components/DeliveryNoteSheet"
+import { ensureReceiveTokens } from "@/lib/receive-slip"
 
 type Order = { id: string; clinic_id: string; created_at: string; delivered_at: string | null; total_price: number; delivery_number: string | null; note: string | null }
 type Item = { id: string; order_id: string; product_name: string | null; quantity: number; price: number; product_id: string | null; lot_number?: string | null }
@@ -53,12 +54,11 @@ function BulkPrint() {
       supabase.from("clinics").select("*").limit(50000),
       fetchAll("products", "id,name,product_code,barcode", (q) => q.not("barcode", "is", null).neq("barcode", "")),
     ]).then(async ([o, i, c, p]) => {
-      // 受け取り確認のQR（読めなくても印刷は止めない）
-      const slipIds = Array.from(new Set(((o.data || []) as { delivery_slip_id?: string | null }[]).map(x => x.delivery_slip_id).filter(Boolean))) as string[]
-      if (slipIds.length > 0) {
-        const t = await fetchInChunks("delivery_slips", "id,receive_token", "id", slipIds)
-        if (!cancelled) setTokenBySlip(new Map(((t.data || []) as { id: string; receive_token: string }[]).map(x => [x.id, x.receive_token])))
-      }
+      // 受け取り確認のQR（用意できなくても印刷は止めない）
+      try {
+        const tokens = await ensureReceiveTokens((o.data || []) as any[], merge)
+        if (!cancelled) setTokenBySlip(tokens)
+      } catch {}
       if (cancelled) return
       setOrders((o.data as Order[]) || [])
       setItems((i.data as Item[]) || [])
