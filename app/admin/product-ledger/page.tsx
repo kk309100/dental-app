@@ -187,18 +187,20 @@ export default function ProductLedgerPage() {
           <div className="flex items-center gap-2 flex-wrap">
             <p className="font-bold">この期間に動きがあった商品：{moved.length}品</p>
             <span className="text-sm text-gray-500">商品を押すと、内訳が出ます</span>
-            <button onClick={() => downloadCSV(`動きがあった商品_${from || "全部"}_${to}.csv`, toCSV(moved.map(p => ({ 商品コード: p.product_code || "", 商品名: p.name, 入: p.inQty, 出: p.outQty, 調整: p.other, 今の在庫: p.stock ?? 0, 最後の動き: p.last }))))} className="ml-auto px-3 py-2 border border-gray-300 bg-white rounded font-bold text-sm no-print">CSV</button>
+            <button onClick={() => downloadCSV(`動きがあった商品_${from || "全部"}_${to}.csv`, toCSV(moved.map(p => ({ 商品コード: p.product_code || "", 商品名: p.name, 仕入単価: p.cost ?? "", 販売単価: p.price ?? "", 入: p.inQty, 出: p.outQty, 調整: p.other, 今の在庫: p.stock ?? 0, 最後の動き: p.last }))))} className="ml-auto px-3 py-2 border border-gray-300 bg-white rounded font-bold text-sm no-print">CSV</button>
             <button onClick={() => window.print()} className="px-3 py-2 bg-gray-900 text-white rounded font-bold text-sm no-print">印刷</button>
           </div>
           <div className="bg-white border border-gray-200 rounded-lg overflow-auto">
             <table className="w-full text-sm">
               <thead className="bg-gray-100 text-left">
-                <tr><th className="px-2 py-2">商品名</th><th className="px-2 py-2 text-right">入</th><th className="px-2 py-2 text-right">出</th><th className="px-2 py-2 text-right">調整</th><th className="px-2 py-2 text-right whitespace-nowrap">今の在庫</th><th className="px-2 py-2 whitespace-nowrap">最後の動き</th></tr>
+                <tr><th className="px-2 py-2">商品名</th><th className="px-2 py-2 text-right whitespace-nowrap">仕入単価</th><th className="px-2 py-2 text-right whitespace-nowrap">販売単価</th><th className="px-2 py-2 text-right">入</th><th className="px-2 py-2 text-right">出</th><th className="px-2 py-2 text-right">調整</th><th className="px-2 py-2 text-right whitespace-nowrap">今の在庫</th><th className="px-2 py-2 whitespace-nowrap">最後の動き</th></tr>
               </thead>
               <tbody>
                 {moved.map(p => (
                   <tr key={p.id} onClick={() => open(p)} className="cursor-pointer hover:bg-blue-50 border-t border-gray-100">
                     <td className="px-2 py-2"><span className="font-bold">{p.name}</span><span className="block text-xs text-gray-400">{p.product_code}</span></td>
+                    <td className="px-2 py-2 text-right whitespace-nowrap">{p.cost == null ? "—" : fmtYen(p.cost)}</td>
+                    <td className="px-2 py-2 text-right whitespace-nowrap">{p.price == null ? "—" : fmtYen(p.price)}</td>
                     <td className="px-2 py-2 text-right text-emerald-700 font-bold">{p.inQty || ""}</td>
                     <td className="px-2 py-2 text-right text-red-600 font-bold">{p.outQty || ""}</td>
                     <td className="px-2 py-2 text-right">{p.other || ""}</td>
