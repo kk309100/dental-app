@@ -525,6 +525,7 @@ export default function ReceivingPage() {
     setPostReceiveResult(null)  // 前回の結果をクリア
     setLogs([])
     setProgress({ done: 0, total: validRows.length })
+    if (!supplierId && !confirm("仕入先が選ばれていません。\nこのまま登録すると、仕入れ番号が付かず、「仕入れをまとめて直す」に出ません。\n\nこのまま登録しますか？（「キャンセル」で、仕入先を選び直せます）")) return
     const backdated = !!date && date !== ymd(new Date())
     const receivedAt = `${date}T12:00:00`
     const newLogs: string[] = []
@@ -545,7 +546,7 @@ export default function ReceivingPage() {
     // 今回の登録ぶんを1つにまとめる記録（番号 No. が付く）。後で、仕入先や日付をまとめて直せる
     let invoiceId: string | null = null
     try {
-      const { data } = await supabase.from("supplier_invoices").insert({
+      const { data, error: he } = await supabase.from("supplier_invoices").insert({
         supplier_id: supplierId || null,
         invoice_date: date,
         invoice_number: parsedMeta?.invoice_number || null,
@@ -557,6 +558,7 @@ export default function ReceivingPage() {
         confirmed_at: new Date().toISOString(),
       }).select("id,receipt_no").single()
       invoiceId = data?.id || null
+      if (he && supplierId) alert("仕入れ番号を作れませんでした（入荷の登録は続けます）: " + he.message)
       if (data?.receipt_no) { newLogs.push(`✓ 仕入れ番号 No.${data.receipt_no}（間違いは「仕入れをまとめて直す」で直せます）`); setLogs([...newLogs]) }
     } catch { /* 失敗しても入荷の登録は続ける */ }
 
