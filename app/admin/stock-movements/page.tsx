@@ -120,7 +120,8 @@ export default function StockMovementsPage() {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3">
+      <a href="/admin/product-ledger" className="inline-block px-3 py-2 bg-white border-2 border-blue-600 text-blue-700 text-sm font-bold rounded">📒 商品元帳（商品ごとの入・出・残）</a>
       <h1 style={{ fontSize: 20, fontWeight: 800, color: "#111827" }}>
         在庫移動履歴
         <span className="ml-2 text-xs font-normal text-gray-400">直近 {mvmts.length} 件</span>

@@ -68,6 +68,7 @@ export default function AdminHomePage() {
     { href: "/admin/invoices/bulk",       label: "一括請求" },
     { href: "/admin/receivables",         label: "売掛金台帳" },
     { href: "/admin/stocktakes",          label: "棚卸" },
+    { href: "/admin/product-ledger",      label: "商品元帳" },
     { href: "/admin/stock-movements",     label: "在庫履歴" },
     { href: "/admin/inventory-valuation", label: "在庫評価" },
     { href: "/admin/bank-import",         label: "銀行CSV消込" },
