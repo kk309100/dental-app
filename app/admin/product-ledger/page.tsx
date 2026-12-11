@@ -14,6 +14,8 @@ type Row = { id: string; date: string; type: string; party: string; note: string
 const COLS = "id,name,product_code,stock,manufacturer,cost,price"
 const dayOf = (v: string) => parseDbDate(v).toLocaleDateString("sv-SE")   // YYYY-MM-DD（日本の日付）
 
+type Moved = Product & { inQty: number; outQty: number; other: number; last: string }
+
 // よく使う期間
 function periods() {
   const n = new Date(), y = n.getFullYear(), m = n.getMonth()
@@ -33,8 +35,40 @@ export default function ProductLedgerPage() {
   const [product, setProduct] = useState<Product | null>(null)
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(false)
-  const [from, setFrom] = useState("")
-  const [to, setTo] = useState("")
+  const [from, setFrom] = useState(() => periods()[0].from)   // 最初は今月
+  const [to, setTo] = useState(() => periods()[0].to)
+  // 期間内に動きがあった商品の一覧（商品を選んでいないときに表示）
+  const [moved, setMoved] = useState<Moved[]>([])
+  const [listing, setListing] = useState(false)
+
+  useEffect(() => {
+    if (product) return
+    let stop = false
+    setListing(true)
+    ;(async () => {
+      const mv = await fetchAll("stock_movements", "id,product_id,movement_type,quantity,occurred_at", (x: any) => {
+        let y = x.order("occurred_at").order("id")
+        if (from) y = y.gte("occurred_at", `${from}T00:00:00+09:00`)
+        if (to) y = y.lte("occurred_at", `${to}T23:59:59+09:00`)
+        return y
+      })
+      const sum = new Map<string, { inQty: number; outQty: number; other: number; last: string }>()
+      for (const m of mv as any[]) {
+        if (!m.product_id) continue
+        const e = sum.get(m.product_id) || { inQty: 0, outQty: 0, other: 0, last: "" }
+        const n = Number(m.quantity || 0), type = String(m.movement_type || "")
+        if (type.startsWith("入庫") || type === "仕入返品") e.inQty += n          // 取消・返品は入から引く
+        else if (type.startsWith("出庫")) e.outQty -= n
+        else e.other += n
+        e.last = dayOf(m.occurred_at)
+        sum.set(m.product_id, e)
+      }
+      const ids = Array.from(sum.keys())
+      const ps = ids.length ? (await fetchInChunks("products", COLS, "id", ids)).data || [] : []
+      if (!stop) setMoved((ps as Product[]).map(p => ({ ...p, ...sum.get(p.id)! })).sort((a, b) => b.outQty - a.outQty || b.inQty - a.inQty || a.name.localeCompare(b.name)))
+    })().finally(() => { if (!stop) setListing(false) })
+    return () => { stop = true }
+  }, [product, from, to])
 
   useEffect(() => {   // /admin/product-ledger?product=ID で直接開ける
     const id = new URLSearchParams(window.location.search).get("product")
@@ -148,8 +182,39 @@ export default function ProductLedgerPage() {
       </div>
 
       {loading && <p className="text-gray-400 py-8 text-center">読み込み中…</p>}
+      {!product && !loading && (listing ? <p className="text-gray-400 py-8 text-center">読み込み中…</p> : (
+        <>
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="font-bold">この期間に動きがあった商品：{moved.length}品</p>
+            <span className="text-sm text-gray-500">商品を押すと、内訳が出ます</span>
+            <button onClick={() => downloadCSV(`動きがあった商品_${from || "全部"}_${to}.csv`, toCSV(moved.map(p => ({ 商品コード: p.product_code || "", 商品名: p.name, 入: p.inQty, 出: p.outQty, 調整: p.other, 今の在庫: p.stock ?? 0, 最後の動き: p.last }))))} className="ml-auto px-3 py-2 border border-gray-300 bg-white rounded font-bold text-sm no-print">CSV</button>
+            <button onClick={() => window.print()} className="px-3 py-2 bg-gray-900 text-white rounded font-bold text-sm no-print">印刷</button>
+          </div>
+          <div className="bg-white border border-gray-200 rounded-lg overflow-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-100 text-left">
+                <tr><th className="px-2 py-2">商品名</th><th className="px-2 py-2 text-right">入</th><th className="px-2 py-2 text-right">出</th><th className="px-2 py-2 text-right">調整</th><th className="px-2 py-2 text-right whitespace-nowrap">今の在庫</th><th className="px-2 py-2 whitespace-nowrap">最後の動き</th></tr>
+              </thead>
+              <tbody>
+                {moved.map(p => (
+                  <tr key={p.id} onClick={() => open(p)} className="cursor-pointer hover:bg-blue-50 border-t border-gray-100">
+                    <td className="px-2 py-2"><span className="font-bold">{p.name}</span><span className="block text-xs text-gray-400">{p.product_code}</span></td>
+                    <td className="px-2 py-2 text-right text-emerald-700 font-bold">{p.inQty || ""}</td>
+                    <td className="px-2 py-2 text-right text-red-600 font-bold">{p.outQty || ""}</td>
+                    <td className="px-2 py-2 text-right">{p.other || ""}</td>
+                    <td className="px-2 py-2 text-right font-bold">{p.stock ?? 0}</td>
+                    <td className="px-2 py-2 whitespace-nowrap">{p.last}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {moved.length === 0 && <p className="text-center text-gray-400 py-6">この期間に動きはありません</p>}
+          </div>
+        </>
+      ))}
       {product && !loading && (
         <>
+          <button onClick={() => { setProduct(null); setRows([]) }} className="px-3 py-2 border-2 border-gray-300 bg-white rounded font-bold text-sm no-print">← 一覧に戻る</button>
           <div className="bg-white border border-gray-200 rounded-lg p-3">
             <p className="text-lg font-bold">{product.name}</p>
             <p className="text-sm text-gray-500">{product.product_code}　{product.manufacturer}</p>
