@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react"
 import { supabase, fetchAll, fetchInChunks } from "@/lib/supabase"
 import { applyProductSearch } from "@/lib/product-search"
+import { romajiAlt } from "@/lib/romaji"
 import { fmtYen } from "@/lib/invoice"
 import { bulkUpsertClinicPrices, defaultSellPrice, type ClinicPrice, type ClinicPriceRule } from "@/lib/pricing"
 import { poolFromOrders } from "@/lib/po-pool"
@@ -12,8 +13,12 @@ import { poolFromOrders } from "@/lib/po-pool"
 type List = { id: string; name: string }
 type Item = { id: string; product_id: string; sort_no: number }
 type Product = { id: string; name: string; product_code: string | null; price: number | null; cost: number | null }
-type Clinic = ClinicPriceRule & { id: string; name: string }
+type Clinic = ClinicPriceRule & { id: string; name: string; corporate_name?: string | null; clinic_code?: string | null }
 const COLS = "id,name,product_code,price,cost"
+
+function nfkc(s: string) { return String(s || "").normalize("NFKC").toLowerCase() }
+function kata(s: string) { return s.replace(/[ぁ-ん]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60)) }
+function searchKey(s: string) { return kata(nfkc(s)) }
 
 export default function OrderListsPage() {
   const [lists, setLists] = useState<List[]>([])
@@ -21,7 +26,9 @@ export default function OrderListsPage() {
   const [items, setItems] = useState<Item[]>([])
   const [products, setProducts] = useState<Map<string, Product>>(new Map())
   const [clinics, setClinics] = useState<Clinic[]>([])
-  const [clinicName, setClinicName] = useState("")
+  const [clinicId, setClinicId] = useState("")
+  const [clinicQuery, setClinicQuery] = useState("")
+  const [clinicOpen, setClinicOpen] = useState(false)
   const [qty, setQty] = useState<Record<string, number>>({})
   const [editing, setEditing] = useState(false)
   const [q, setQ] = useState("")
@@ -31,7 +38,15 @@ export default function OrderListsPage() {
   const [prices, setPrices] = useState<Record<string, number>>({})              // この画面で直した単価
   const [poolNow, setPoolNow] = useState(true)
   const [saving, setSaving] = useState(false)
-  const clinic = clinics.find(c => c.name === clinicName)
+  const clinic = clinics.find(c => c.id === clinicId)
+  const k = searchKey(clinicQuery)
+  const k2 = romajiAlt(clinicQuery) ? searchKey(romajiAlt(clinicQuery)!) : ""   // ローマ字入力でもカタカナ名を探せるように
+  const filteredClinics = clinics.filter(c => {
+    if (!k) return true
+    const t = searchKey(`${c.name} ${c.corporate_name || ""} ${c.clinic_code || ""}`)
+    return t.includes(k) || (!!k2 && t.includes(k2))
+  }).slice(0, 50)
+  const pickClinic = (c: Clinic) => { setClinicId(c.id); setClinicQuery(""); setClinicOpen(false) }
 
   async function loadLists() {
     const { data, error } = await supabase.from("order_lists").select("id,name").order("name")
@@ -160,7 +175,7 @@ export default function OrderListsPage() {
         }
       }
       alert(`✅ 注文を作成しました（${deliveryNumber}）${msg}`)
-      setQty({}); setPrices({}); setClinicName("")
+      setQty({}); setPrices({}); setClinicId("")
     } catch (e) {
       alert("エラー: " + (e as Error).message)
     } finally {
@@ -207,10 +222,28 @@ export default function OrderListsPage() {
             </div>
           )}
           {!editing && (
-            <label className="block font-bold">医院
-              <input list="clinic-names" value={clinicName} onChange={e => setClinicName(e.target.value)} placeholder="医院名を入れて選ぶ" className={input + " w-full font-normal"} />
-              <datalist id="clinic-names">{clinics.map(c => <option key={c.id} value={c.name} />)}</datalist>
-            </label>
+            <div className="relative">
+              <label className="block font-bold" htmlFor="clinic-search">医院</label>
+              <input id="clinic-search" lang="ja" autoComplete="off"
+                value={clinicOpen ? clinicQuery : (clinic?.name || "")}
+                onChange={e => { setClinicQuery(e.target.value); setClinicOpen(true) }}
+                onFocus={() => { setClinicQuery(""); setClinicOpen(true) }}
+                onBlur={() => setTimeout(() => setClinicOpen(false), 150)}
+                onKeyDown={e => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing && filteredClinics[0]) { e.preventDefault(); pickClinic(filteredClinics[0]); e.currentTarget.blur() }
+                }}
+                placeholder="🔍 医院名・医院コードで検索" className={input + " w-full"} />
+              {clinicOpen && (
+                <div className="absolute z-20 left-0 right-0 mt-1 max-h-80 overflow-auto bg-white border-2 border-gray-300 rounded-lg shadow-lg">
+                  {filteredClinics.length === 0 ? <p className="px-3 py-3 text-gray-400">該当する医院なし</p> : filteredClinics.map(c => (
+                    <button key={c.id} type="button" onMouseDown={e => { e.preventDefault(); pickClinic(c); (document.activeElement as HTMLElement | null)?.blur() }}
+                      className={"block w-full text-left px-3 py-3 border-b border-gray-100 hover:bg-blue-50 " + (c.id === clinicId ? "bg-blue-50" : "")}>
+                      <span className="font-bold">{c.name}</span>{c.clinic_code && <span className="text-gray-400 text-sm ml-2">#{c.clinic_code}</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
           {items.length === 0 ? (
             <p className="text-center text-gray-400 py-6">商品がまだありません。「商品を追加・並べ替え」から入れてください</p>
