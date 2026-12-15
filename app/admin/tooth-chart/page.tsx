@@ -192,7 +192,8 @@ export default function ToothChartPage() {
     })
   }
 
-  const cartLines = ALL_POSITIONS.map(p => cart[p]).filter((l): l is CartLine => !!l)
+  // 入力（クリック）した順に並べる。cart は歯の位置をキーにした連想配列で、先に入れたものが先に並ぶ（数量を増やしても順番は変わらない）
+  const cartLines = Object.values(cart)
   const cartTotal = cartLines.reduce((s, l) => s + l.price * l.quantity, 0)
 
   const selectedClinic = clinics.find(c => c.id === clinicId)
