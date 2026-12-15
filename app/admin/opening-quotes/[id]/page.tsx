@@ -158,7 +158,7 @@ export default function OpeningQuoteEditPage({ params }: { params: Promise<{ id:
       let { data: order, error } = await supabase.from("orders").insert([{ ...base, note: orderNote, source: "admin" }]).select().single()
       if (error || !order) ({ data: order, error } = await supabase.from("orders").insert([base]).select().single())
       if (error || !order) { alert("注文を作れませんでした: " + (error?.message || "")); return }
-      const { error: ie } = await supabase.from("order_items").insert(rows.map(r => ({ order_id: (order as { id: string }).id, product_id: r.product_id, product_name: r.product_name, quantity: Number(r.quantity), price: Number(r.price) })))
+      const { error: ie } = await supabase.from("order_items").insert(rows.map((r, i) => ({ order_id: (order as { id: string }).id, product_id: r.product_id, product_name: r.product_name, quantity: Number(r.quantity), price: Number(r.price), sort_no: i + 1 })))
       if (ie) { alert("明細を入れられませんでした: " + ie.message); return }
       await supabase.from("opening_quotes").update({ status: "ordered", order_id: (order as { id: string }).id }).eq("id", oqId)
       await logOp("開設見積を注文にした", { entity: "opening_quote", id: oqId, detail: { order: (order as { id: string }).id.slice(0, 8), delivery_number: deliveryNumber, lines: rows.length } })

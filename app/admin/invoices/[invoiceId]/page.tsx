@@ -9,6 +9,7 @@ import { fmtYen, fmtDate, parseDbDate, INVOICE_STATUSES, getClinicPrefix, getCor
 import Seal from "@/app/components/Seal"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { sortByInputOrder } from "@/lib/order-item-sort"
 
 type Invoice = {
   id: string
@@ -91,7 +92,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ invoic
     if (ords && ords.length > 0) {
       const orderIds = ords.map((o) => o.id)
       const { data: itms } = await supabase.from("order_items").select("*").in("order_id", orderIds)
-      const orderItems = (itms as OrderItem[]) || []
+      const orderItems = sortByInputOrder((itms as OrderItem[]) || [])
       setItems(orderItems)
       const productIds = Array.from(new Set(orderItems.map((i) => i.product_id).filter(Boolean) as string[]))
       if (productIds.length > 0) {

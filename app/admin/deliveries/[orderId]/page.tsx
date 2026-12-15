@@ -5,6 +5,7 @@ import Link from "next/link"
 import { supabase } from "@/lib/supabase"
 import DeliveryNoteSheet, { FIXED_ROWS } from "@/app/components/DeliveryNoteSheet"
 import { ensureReceiveTokens } from "@/lib/receive-slip"
+import { sortByInputOrder } from "@/lib/order-item-sort"
 
 type Order = { id: string; clinic_id: string; created_at: string; delivered_at: string | null; total_price: number; delivery_number: string | null; sales_rep: string | null; note: string | null; status: string }
 type Item = { id: string; order_id: string; product_name: string | null; quantity: number; price: number; lot_number?: string | null }
@@ -32,7 +33,7 @@ export default function DeliveryDetail({ params }: { params: Promise<{ orderId: 
     } catch {}
     const { data: i } = await supabase.from("order_items").select("*").eq("order_id", orderId)
     const itemData = (i as Item[]) || []
-    setItems(itemData)
+    setItems(sortByInputOrder(itemData))
     // LOTマップを初期化
     const map: Record<string, string> = {}
     itemData.forEach(it => { map[it.id] = it.lot_number || "" })

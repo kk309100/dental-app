@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase"
 import { fmtYen, fmtDate, getClinicPrefix, getCorporateLabel } from "@/lib/invoice"
 import { COMPANY } from "@/lib/company"
 import Seal from "@/app/components/Seal"
+import { sortByInputOrder } from "@/lib/order-item-sort"
 
 type Invoice = { id: string; clinic_id: string | null; invoice_number: string; issue_date: string; due_date: string | null; subtotal: number; tax: number; total: number; status: string; notes: string | null }
 type Order = { id: string; clinic_id: string; invoice_id: string | null }
@@ -45,7 +46,7 @@ function BulkPrint() {
       if (orderIds.length > 0) {
         const { data: its } = await supabase.from("order_items").select("*").in("order_id", orderIds)
         if (cancelled) return
-        setItems((its as Item[]) || [])
+        setItems(sortByInputOrder((its as Item[]) || []))
         const pids = Array.from(new Set((its || []).map(i => i.product_id).filter(Boolean) as string[]))
         if (pids.length > 0) {
           const { data: prods } = await supabase.from("products").select("id,name").in("id", pids)

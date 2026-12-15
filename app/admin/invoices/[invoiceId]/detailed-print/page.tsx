@@ -19,6 +19,7 @@ import {
   type ExpenseCategory,
 } from "@/lib/invoice"
 import Seal from "@/app/components/Seal"
+import { sortByInputOrder } from "@/lib/order-item-sort"
 
 type Invoice = {
   id: string; clinic_id: string | null; invoice_number: string
@@ -88,7 +89,7 @@ export default function DetailedInvoicePrint({ params }: { params: Promise<{ inv
     if (ords && ords.length > 0) {
       const oids = ords.map(o => o.id)
       const { data: itms } = await supabase.from("order_items").select("*").in("order_id", oids).limit(50000)
-      const orderItems = (itms as OrderItem[]) || []
+      const orderItems = sortByInputOrder((itms as OrderItem[]) || [])
       setItems(orderItems)
 
       const pids = Array.from(new Set(orderItems.map(i => i.product_id).filter(Boolean) as string[]))

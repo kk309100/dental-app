@@ -248,9 +248,9 @@ export default function ToothChartPage() {
       }).select().single()
       if (oe || !order) throw new Error(oe?.message || "注文作成失敗")
 
-      const items = cartLines.map(l => ({
+      const items = cartLines.map((l, i) => ({
         order_id: order.id, product_id: l.productId, product_name: l.productName,
-        quantity: l.quantity, price: l.price,
+        quantity: l.quantity, price: l.price, sort_no: i + 1,
       }))
       const { error: ie } = await supabase.from("order_items").insert(items)
       if (ie) throw new Error(ie.message)

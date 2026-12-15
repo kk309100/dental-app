@@ -88,7 +88,7 @@ export default function EasyOrderPage() {
     if (rep) head.sales_rep = rep
     const { data: order, error } = await supabase.from("orders").insert([head]).select("id").single()
     if (error || !order) { alert("注文を保存できませんでした: " + (error?.message || "")); setBusy(false); return }
-    const { data: saved, error: ie } = await supabase.from("order_items").insert(lines.map(l => ({ order_id: order.id, product_id: l.product.id, product_name: l.product.name, quantity: l.qty, price: l.price }))).select("id,product_id")
+    const { data: saved, error: ie } = await supabase.from("order_items").insert(lines.map((l, i) => ({ order_id: order.id, product_id: l.product.id, product_name: l.product.name, quantity: l.qty, price: l.price, sort_no: i + 1 }))).select("id,product_id")
     if (ie) {
       await supabase.from("orders").delete().eq("id", order.id)   // 明細が保存できなかったので、注文も残さない
       alert("商品を保存できませんでした: " + ie.message); setBusy(false); return

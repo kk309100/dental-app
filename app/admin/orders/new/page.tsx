@@ -688,9 +688,9 @@ function NewOrderPage() {
         alert("注文作成エラー: " + (e2?.message || orderError?.message || ""))
         setSaving(false); return
       }
-      const items = validRows.map(r => ({
+      const items = validRows.map((r, i) => ({
         order_id: order2.id, product_id: r.product_id, product_name: r.product_name,
-        quantity: Number(r.quantity), price: Number(r.price),
+        quantity: Number(r.quantity), price: Number(r.price), sort_no: i + 1,
         ...(r.note && r.note.trim() ? { note: r.note.trim() } : {}),
         ...(r.lot && r.lot.trim() ? { lot_number: r.lot.trim() } : {}),
       }))
@@ -702,9 +702,9 @@ function NewOrderPage() {
       await finishSave(order2.id, deliveryNumber, "\n※新スキーマ未適用のため、営業マン名等は保存されていません" + poolMsg2, next); return
     }
 
-    const items = validRows.map(r => ({
+    const items = validRows.map((r, i) => ({
       order_id: order.id, product_id: r.product_id, product_name: r.product_name,
-      quantity: Number(r.quantity), price: Number(r.price),
+      quantity: Number(r.quantity), price: Number(r.price), sort_no: i + 1,
       ...(r.note && r.note.trim() ? { note: r.note.trim() } : {}),
       ...(r.lot && r.lot.trim() ? { lot_number: r.lot.trim() } : {}),
     }))

@@ -120,12 +120,13 @@ export default function QuoteDetailPage({ params }: { params: Promise<{ quoteId:
       if (oe || !ord) throw new Error("注文作成失敗: " + oe?.message)
 
       // 3. 注文明細
-      const itemRows = items.map(it => ({
+      const itemRows = items.map((it, i) => ({
         order_id: ord.id,
         product_id: it.product_id,
         product_name: it.product_name,
         quantity: it.quantity,
         price: it.price,
+        sort_no: i + 1,
       }))
       const { error: ie } = await supabase.from("order_items").insert(itemRows)
       if (ie) throw new Error("明細作成失敗: " + ie.message)
@@ -212,12 +213,13 @@ export default function QuoteDetailPage({ params }: { params: Promise<{ quoteId:
       if (oe || !ord) throw new Error("注文作成失敗: " + oe?.message)
 
       // 2) 注文明細を作成
-      const itemsPayload = items.map((it) => ({
+      const itemsPayload = items.map((it, i) => ({
         order_id: ord.id,
         product_id: it.product_id,
         product_name: it.product_name,
         quantity: it.quantity,
         price: it.price,
+        sort_no: i + 1,
       }))
       if (itemsPayload.length > 0) {
         const { error: ie } = await supabase.from("order_items").insert(itemsPayload)

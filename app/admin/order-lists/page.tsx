@@ -150,9 +150,9 @@ export default function OrderListsPage() {
         note: `テンプレート「${lists.find(l => l.id === listId)?.name}」から作成`,
       }).select().single()
       if (oe || !order) throw new Error(oe?.message || "注文作成失敗")
-      const lines = picked.map(i => ({
+      const lines = picked.map((i, n) => ({
         order_id: order.id, product_id: i.product_id, product_name: products.get(i.product_id)!.name,
-        quantity: qty[i.product_id], price: priceOf(i.product_id),
+        quantity: qty[i.product_id], price: priceOf(i.product_id), sort_no: n + 1,
       }))
       const { error: ie } = await supabase.from("order_items").insert(lines)
       if (ie) {

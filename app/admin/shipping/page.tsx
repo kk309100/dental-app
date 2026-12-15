@@ -10,6 +10,7 @@ import { GroupViewTabs, useGroupView, type GroupableRow } from "@/app/components
 import { forceAddOrderItemToPool } from "@/lib/po-pool"
 import { remainingNeed } from "@/lib/order-stock"
 import { bulkUpsertClinicPrices } from "@/lib/pricing"
+import { sortByInputOrder } from "@/lib/order-item-sort"
 
 type Order = { id: string; clinic_id: string; status: string; created_at: string; total_price: number; delivery_number: string | null; sales_rep?: string | null; note?: string | null }
 type OrderItem = { id: string; order_id: string; product_id: string | null; product_name: string | null; quantity: number; price: number; delivered_quantity?: number | null; stock_deducted?: number | null }
@@ -74,7 +75,7 @@ function ShippingPage() {
     const [o, i, p, c] = await Promise.all([
       // 全件取得 → クライアント側で EXCLUDE_STATUSES を除外（PostgREST .not in は日本語値で壊れる + 表記ゆれ吸収）
       fetchAllData("orders", "id,clinic_id,status,created_at,total_price,delivery_number,sales_rep,note", (q: any) => q.order("created_at")),
-      fetchAll("order_items", "id,order_id,product_id,product_name,quantity,price,delivered_quantity,stock_deducted"),
+      fetchAll("order_items", "id,order_id,product_id,product_name,quantity,price,delivered_quantity,stock_deducted,sort_no"),
       fetchAll("products", "id,name,stock,stock_managed,location,cost,price"),
       supabase.from("clinics").select("id,name,corporate_name,sales_rep").limit(50000),
     ])
@@ -82,7 +83,7 @@ function ShippingPage() {
     const activeOrders = allOrders.filter(x => !EXCLUDE_STATUSES.includes(x.status))
     setOrders(activeOrders)
     const orderIds = new Set(activeOrders.map(x => x.id))
-    setItems(((i as OrderItem[]) || []).filter(x => orderIds.has(x.order_id)))
+    setItems(sortByInputOrder(((i as OrderItem[]) || []).filter(x => orderIds.has(x.order_id))))
     setProducts(withStockFlag(p as Product[]))
     setClinics((c.data as Clinic[]) || [])
     if (!opts?.silent) setLoading(false)

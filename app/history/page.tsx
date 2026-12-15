@@ -5,6 +5,7 @@ import { romajiAlt } from "@/lib/romaji"
 import { useRouter } from "next/navigation"
 import { supabase } from "@/lib/supabase"
 import { parseDbDate } from "@/lib/invoice"
+import { sortByInputOrder } from "@/lib/order-item-sort"
 
 const STEPS = ["注文受付", "処理中", "発送済み", "納品済み"]
 const CANCEL_STATUSES = new Set(["キャンセル", "取消", "キャンセル申請中"])
@@ -72,7 +73,7 @@ export default function HistoryPage() {
       ? await supabase.from("order_items").select("*").in("order_id", orderIds).limit(50000)
       : { data: [] }
     setOrders(ordersData || [])
-    setOrderItems(itemsData || [])
+    setOrderItems(sortByInputOrder(itemsData || []))
   }
 
   function getItems(orderId: string) {
@@ -174,7 +175,7 @@ export default function HistoryPage() {
       .select().single()
     if (error) { alert("再注文でエラーが出ました"); setReorderingId(null); return }
     await supabase.from("order_items").insert(
-      items.map((i) => ({ order_id: newOrder.id, product_id: i.product_id, product_name: i.product_name, quantity: i.quantity, price: i.price }))
+      items.map((i, n) => ({ order_id: newOrder.id, product_id: i.product_id, product_name: i.product_name, quantity: i.quantity, price: i.price, sort_no: n + 1 }))
     )
     setReorderingId(null)
     setReorderOrdererName("")

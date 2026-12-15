@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation"
 import { supabase, fetchAll, fetchInChunks } from "@/lib/supabase"
 import DeliveryNoteSheet from "@/app/components/DeliveryNoteSheet"
 import { ensureReceiveTokens } from "@/lib/receive-slip"
+import { sortByInputOrder } from "@/lib/order-item-sort"
 
 type Order = { id: string; clinic_id: string; created_at: string; delivered_at: string | null; total_price: number; delivery_number: string | null; note: string | null }
 type Item = { id: string; order_id: string; product_name: string | null; quantity: number; price: number; product_id: string | null; lot_number?: string | null }
@@ -50,7 +51,7 @@ function BulkPrint() {
     Promise.all([
       // まとめて印刷すると数百件のIDになり、URLが長すぎる／明細が1000件を超えるため、分割して全件取得する
       fetchInChunks("orders", "*", "id", ids),
-      fetchInChunks("order_items", "id,order_id,product_name,quantity,price,product_id,lot_number", "order_id", ids),
+      fetchInChunks("order_items", "id,order_id,product_name,quantity,price,product_id,lot_number,sort_no", "order_id", ids),
       supabase.from("clinics").select("*").limit(50000),
       fetchAll("products", "id,name,product_code,barcode", (q) => q.not("barcode", "is", null).neq("barcode", "")),
     ]).then(async ([o, i, c, p]) => {
@@ -61,7 +62,7 @@ function BulkPrint() {
       } catch {}
       if (cancelled) return
       setOrders((o.data as Order[]) || [])
-      setItems((i.data as Item[]) || [])
+      setItems(sortByInputOrder((i.data as Item[]) || []))
       setClinics((c.data as Clinic[]) || [])
       const bm = new Map<string, string>()
       const bn = new Map<string, string>()

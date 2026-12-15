@@ -18,6 +18,7 @@ import { rememberDefaultSupplier } from "@/lib/po-pool"
 import { remainingNeed, releaseOrderStock } from "@/lib/order-stock"
 import { planPoDetach, describePoDetach, applyPoDetach } from "@/lib/po-detach"
 import { poolFromOrders, addItemsToPool, removeFromUnassignedPool, forceAddOrderItemToPool, type PoolItem } from "@/lib/po-pool"
+import { sortByInputOrder } from "@/lib/order-item-sort"
 
 export default function AdminOrdersPageWrapper() {
   return (
@@ -141,7 +142,7 @@ function AdminOrdersPage() {
     ])
     const orders = (o.data as Order[]) || []
     setOrders(orders)
-    setOrderItems((i.data as OrderItem[]) || [])
+    setOrderItems(sortByInputOrder((i.data as OrderItem[]) || []))
     setClinics((c.data as Clinic[]) || [])
     setProducts(withStockFlag(pData as Product[]))   // 「在庫管理しない」商品は、在庫が足りているものとして扱う
     setPoHeads((ph.data as POHead[]) || [])

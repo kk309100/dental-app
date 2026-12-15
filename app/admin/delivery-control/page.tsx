@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { supabase, fetchAll, fetchAllData } from "@/lib/supabase"
+import { sortByInputOrder } from "@/lib/order-item-sort"
 
 export default function DeliveryControlPage() {
   const [orders, setOrders] = useState<any[]>([])
@@ -30,7 +31,7 @@ export default function DeliveryControlPage() {
     const { data: clinicsData } = await supabase.from("clinics").select("*").limit(10000)
 
     setOrders(ordersData || [])
-    setItems(itemsData || [])
+    setItems(sortByInputOrder(itemsData || []))
     setProducts(productsData || [])
     setClinics(clinicsData || [])
     setLoading(false)

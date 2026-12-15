@@ -112,7 +112,7 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
     const { data: o } = await supabase.from("orders").select("*").eq("id", orderId).single()
     if (!o) { setLoading(false); return }
     setOrder(o as Order); setNote((o as Order).note || "")
-    const { data: i } = await supabase.from("order_items").select("*").eq("order_id", orderId).order("id")
+    const { data: i } = await supabase.from("order_items").select("*").eq("order_id", orderId).order("sort_no", { ascending: true, nullsFirst: false }).order("id")
     const its = (i as Item[]) || []
     setOriginal(its)
     setLines(its.map(it => ({ key: nextKey(), id: it.id, product_id: it.product_id, product_name: it.product_name || "", quantity: String(it.quantity ?? ""), price: String(it.price ?? ""), delivered: Number(it.delivered_quantity || 0), note: it.note || "", lot: it.lot_number || "" })))

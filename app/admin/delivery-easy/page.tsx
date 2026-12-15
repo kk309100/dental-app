@@ -12,6 +12,7 @@ import { splitOrderItems } from "@/lib/order-split"
 import { shipOrders } from "@/lib/shipment"
 import { bulkUpsertClinicPrices } from "@/lib/pricing"
 import { fmtYen, parseDbDate } from "@/lib/invoice"
+import { sortByInputOrder } from "@/lib/order-item-sort"
 
 type Order = { id: string; clinic_id: string; status: string; created_at: string; delivery_number: string | null }
 type Item = { id: string; order_id: string; product_id: string | null; product_name: string | null; quantity: number; price: number; delivered_quantity?: number | null; stock_deducted?: number | null }
@@ -34,14 +35,14 @@ export default function EasyDeliveryPage() {
   async function load() {
     const [o, i, p, c] = await Promise.all([
       fetchAllData("orders", "id,clinic_id,status,created_at,delivery_number", (q: any) => q.order("created_at")),
-      fetchAll("order_items", "id,order_id,product_id,product_name,quantity,price,delivered_quantity,stock_deducted"),
+      fetchAll("order_items", "id,order_id,product_id,product_name,quantity,price,delivered_quantity,stock_deducted,sort_no"),
       fetchAll("products", "id,stock,stock_managed"),
       supabase.from("clinics").select("*").limit(50000),
     ])
     const open = ((o.data as Order[]) || []).filter(x => !CLOSED.includes(x.status))
     const ids = new Set(open.map(x => x.id))
     setOrders(open)
-    setItems(((i as Item[]) || []).filter(x => ids.has(x.order_id)))
+    setItems(sortByInputOrder(((i as Item[]) || []).filter(x => ids.has(x.order_id))))
     setProducts(withStockFlag(p as any[]) as Product[])
     setClinics((c.data as Clinic[]) || [])
     setLoading(false)

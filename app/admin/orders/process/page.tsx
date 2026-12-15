@@ -16,6 +16,7 @@ import { reserveOrderStock } from "@/lib/order-stock"
 import { fmtYen, calcTax, generateInvoiceNumber, calcDueDate } from "@/lib/invoice"
 import ManagedBadge from "@/app/components/ManagedBadge"
 import Link from "next/link"
+import { sortByInputOrder } from "@/lib/order-item-sort"
 
 // ─── 型定義 ───────────────────────────────────────────────
 type Order = {
@@ -169,7 +170,7 @@ export default function OrderProcessPage() {
       supabase.from("clinics").select("id,name,corporate_name,clinic_code").limit(50000),
     ])
     setOrders((o.data as Order[]) || [])
-    setItems((i.data as OrderItem[]) || [])
+    setItems(sortByInputOrder((i.data as OrderItem[]) || []))
     setProducts(withStockFlag(p as Product[]))
     setClinics((c.data as Clinic[]) || [])
     setLoading(false)

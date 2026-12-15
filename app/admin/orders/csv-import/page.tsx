@@ -221,7 +221,7 @@ export default function OrderCsvImportPage() {
         }).select().single()
         if (oe || !order) throw new Error(oe?.message || "注文作成失敗")
         const { data: items, error: ie } = await supabase.from("order_items").insert(
-          g.lines.map(l => ({ order_id: order.id, product_id: l.productId, product_name: l.productName, quantity: l.qty, price: l.price }))
+          g.lines.map((l, i) => ({ order_id: order.id, product_id: l.productId, product_name: l.productName, quantity: l.qty, price: l.price, sort_no: i + 1 }))
         ).select("id,product_id,quantity")
         if (ie) throw new Error("明細: " + ie.message)
         // 在庫を引く行のみ出庫処理（同一商品が複数行でも都度最新在庫を読む）

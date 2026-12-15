@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation"
 import { applyProductSearch } from "@/lib/product-search"
 import { supabase } from "@/lib/supabase"
 import { ChevronLeft, Minus, Plus, Trash2, Package, ShoppingCart } from "lucide-react"
+import { sortByInputOrder } from "@/lib/order-item-sort"
 
 // ─── カラーパレット（注文画面と同じ） ───────────────────────
 const C = {
@@ -47,7 +48,7 @@ export default function OrderEditPage() {
     const { data: itemData } = await supabase
       .from("order_items").select("*").eq("order_id", orderId)
     setOrder(orderData)
-    setItems(itemData || [])
+    setItems(sortByInputOrder(itemData || []))
     setLoading(false)
   }
 
