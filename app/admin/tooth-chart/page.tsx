@@ -152,8 +152,8 @@ export default function ToothChartPage() {
   const [clinicQuery, setClinicQuery] = useState("")
   const [clinicOpen, setClinicOpen] = useState(false)
   const [saving, setSaving] = useState(false)
-  // 注文と同時に、在庫が足りない分を発注プールへ入れる（最初から ON。新規注文の画面の「発注」と同じ考え方）
-  const [poolNow, setPoolNow] = useState(true)
+  // 注文と同時に、在庫が足りない分を発注プールへ入れる（最初は OFF。在庫から出すか発注するかは、受注処理の画面で決める。必要なときだけ ON にする）
+  const [poolNow, setPoolNow] = useState(false)
 
   // クリックするたびに数量を1ずつ増やす。取り消す場合はカート側の「×」で行う。
   function clickTooth(position: string) {

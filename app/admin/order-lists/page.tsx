@@ -36,7 +36,7 @@ export default function OrderListsPage() {
   const [error, setError] = useState("")
   const [remembered, setRemembered] = useState<Map<string, number>>(new Map())  // その医院に前回売った価格
   const [prices, setPrices] = useState<Record<string, number>>({})              // この画面で直した単価
-  const [poolNow, setPoolNow] = useState(true)
+  const [poolNow, setPoolNow] = useState(false)
   const [saving, setSaving] = useState(false)
   const clinic = clinics.find(c => c.id === clinicId)
   const k = searchKey(clinicQuery)
