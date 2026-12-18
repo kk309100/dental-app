@@ -62,6 +62,7 @@ function CreateQuotePage() {
 
   const [productSearch, setProductSearch] = useState("")
   const [openLineIdx, setOpenLineIdx] = useState<number | null>(null)
+  const [clinicName, setClinicName] = useState("")   // 医院を選ばないとき（登録のない医院・空欄）の宛名の手入力
   const [clinicSearch, setClinicSearch] = useState("")
   const [clinicOpen, setClinicOpen] = useState(false)
   const [existingQuoteNumber, setExistingQuoteNumber] = useState<string | null>(null)
@@ -108,6 +109,7 @@ function CreateQuotePage() {
       const { data: its } = await supabase.from("quote_items").select("*").eq("quote_id", sourceQuoteId).order("sort_order")
       if (q) {
         setClinicId(q.clinic_id || "")
+        setClinicName(q.clinic_name || "")
         setTitle(q.title || "")
         setIssueDate((q.issue_date || "").slice(0, 10) || ymd(new Date()))
         setExpiryDate((q.expiry_date || "").slice(0, 10) || defaultExpiryDate(new Date()))
@@ -234,7 +236,7 @@ function CreateQuotePage() {
 
   async function createQuote() {
     setError("")
-    if (!clinicId) { setError("医院を選択してください"); return }
+    const clinicNameToSave = clinicId ? null : (clinicName.trim() || null)
     const validLines = lines.filter((l) => l.productName.trim() && l.quantity > 0)
     if (validLines.length === 0) { setError("明細を1件以上入力してください"); return }
 
@@ -243,7 +245,8 @@ function CreateQuotePage() {
       if (editQuoteId) {
         // 編集: ヘッダーを更新し、明細は一旦全削除してから入れ直す（シンプルな方式）
         const { error: e1 } = await supabase.from("quotes").update({
-          clinic_id: clinicId,
+          clinic_id: clinicId || null,
+          clinic_name: clinicNameToSave,
           title: title || null,
           issue_date: issueDate,
           expiry_date: expiryDate || null,
@@ -278,7 +281,8 @@ function CreateQuotePage() {
       const { data: q, error: e1 } = await supabase
         .from("quotes")
         .insert({
-          clinic_id: clinicId,
+          clinic_id: clinicId || null,
+          clinic_name: clinicNameToSave,
           title: title || null,
           quote_number,
           issue_date: issueDate,
@@ -355,7 +359,7 @@ function CreateQuotePage() {
       {/* 医院 + 日付 */}
       <div className="bg-white rounded-lg p-3 grid grid-cols-1 sm:grid-cols-3 gap-3" style={{ border: "1px solid #e8eaed" }}>
         <div style={{ position: "relative" }}>
-          <label className="block text-[11px] text-gray-700 font-bold mb-1">① 医院</label>
+          <label className="block text-[11px] text-gray-700 font-bold mb-1">① 医院（選ばなくても作れます）</label>
           {(() => {
             const selected = clinics.find(c => c.id === clinicId)
             const k = searchKey(clinicSearch)
@@ -389,6 +393,11 @@ function CreateQuotePage() {
                       ))
                     )}
                   </div>
+                )}
+                {!clinicId && (
+                  <input lang="ja" value={clinicName} onChange={e => setClinicName(e.target.value)}
+                    placeholder="登録のない医院は、ここに宛名を手入力（空欄でも作れます）"
+                    className="w-full mt-1 px-2 py-1.5 border border-gray-200 rounded text-sm bg-white" />
                 )}
               </>
             )

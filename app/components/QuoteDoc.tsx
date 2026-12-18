@@ -5,7 +5,7 @@ import Seal from "@/app/components/Seal"
 import type { Company } from "@/lib/company"
 import { fmtDate, getClinicPrefix, getCorporateLabel } from "@/lib/invoice"
 
-export type Quote = { id: string; clinic_id: string | null; title: string | null; quote_number: string; issue_date: string; expiry_date: string | null; subtotal: number; tax: number; total: number; notes: string | null }
+export type Quote = { id: string; clinic_id: string | null; clinic_name?: string | null; title: string | null; quote_number: string; issue_date: string; expiry_date: string | null; subtotal: number; tax: number; total: number; notes: string | null }
 export type Clinic = { id: string; name: string; corporate_name: string | null; clinic_type: string | null }
 export type Item = { id: string; product_id: string | null; product_name: string | null; quantity: number; price: number; list_price: number | null; sort_order: number; section_label?: string | null; note?: string | null }
 export type Prod = { id: string; product_code: string | null; manufacturer: string | null }
@@ -108,7 +108,7 @@ export default function QuoteDoc({ quote, clinic, items, prods, company, unit, s
             <>
               <Head />
               {corp && <div style={{ fontSize: 12, margin: "6px 0 0" }}>{corp}</div>}
-              <div className="to">{prefix}{clinic?.name || ""}　御中</div>
+              <div className="to">{prefix}{clinic?.name || quote.clinic_name || "　　　　　　　　"}　御中</div>
               {quote.title && <p className="subject">{quote.title}</p>}
               <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "flex-start" }}>
                 <div className="gt terms" style={{ gridTemplateColumns: "34% 1fr", gridAutoRows: "6.2mm" }}>

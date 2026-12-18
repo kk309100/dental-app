@@ -14,6 +14,7 @@ import Link from "next/link"
 type Quote = {
   id: string
   clinic_id: string | null
+  clinic_name?: string | null
   title: string | null
   quote_number: string
   issue_date: string
@@ -94,7 +95,8 @@ export default function QuoteDetailPage({ params }: { params: Promise<{ quoteId:
 
   // 見積を実行: 在庫ある商品 → 注文化（出荷準備可能） / 不足品 → 発注プールへ自動振り分け
   async function executeQuote() {
-    if (!quote || !clinic) return
+    if (!quote) return
+    if (!clinic) { alert("この見積書は医院が選ばれていません（宛名の手入力のみ）。注文・売上にするには、見積の修正で、登録済みの医院を選んでください。"); return }
     if (quote.status === "converted") { alert("既に売上化済みです"); return }
     if (items.length === 0) { alert("明細がありません"); return }
 
@@ -196,7 +198,8 @@ export default function QuoteDetailPage({ params }: { params: Promise<{ quoteId:
 
   // 売上化: 見積から請求書 + 仮想注文を作成
   async function convertToInvoice() {
-    if (!quote || !clinic) return
+    if (!quote) return
+    if (!clinic) { alert("この見積書は医院が選ばれていません（宛名の手入力のみ）。注文・売上にするには、見積の修正で、登録済みの医院を選んでください。"); return }
     if (quote.invoice_id) { alert("既に売上化済みです"); return }
     if (!confirm(`「${quote.quote_number}」を売上化（請求書発行）しますか？\n\n請求書 + 関連注文（納品済み扱い）が新規作成され、見積書のステータスは「売上化済」になります。`)) return
 

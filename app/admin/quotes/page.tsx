@@ -13,6 +13,7 @@ import Link from "next/link"
 type Quote = {
   id: string
   clinic_id: string | null
+  clinic_name?: string | null
   title: string | null
   quote_number: string
   issue_date: string
@@ -408,7 +409,7 @@ export default function QuotesPage() {
   }
 
   const clinicById = useMemo(() => new Map(clinics.map(c => [c.id, c])), [clinics])
-  const clinicName = (id: string | null) => id ? (clinicById.get(id)?.name || "(削除済み)") : "—"
+  const clinicName = (id: string | null, manual?: string | null) => id ? (clinicById.get(id)?.name || "(削除済み)") : (manual || "—")
 
   const norm = (v: string) => String(v || "").toLowerCase().normalize("NFKC")
   const filtered = useMemo(() => {
@@ -420,7 +421,7 @@ export default function QuotesPage() {
       if (statusFilter !== "all" && statusFilter !== "active" && q.status !== statusFilter) return false
       if (clinicFilter !== "all" && q.clinic_id !== clinicFilter) return false
       if (!k) return true
-      const target = norm(`${q.quote_number} ${q.title || ""} ${clinicName(q.clinic_id)}`)
+      const target = norm(`${q.quote_number} ${q.title || ""} ${clinicName(q.clinic_id, q.clinic_name)}`)
       return target.includes(k) || (!!k2 && target.includes(k2))
     })
   }, [quotes, search, statusFilter, clinicFilter])
@@ -444,7 +445,7 @@ export default function QuotesPage() {
   const groupRows: GroupableRow[] = useMemo(() => filtered.map(q => ({
     id: q.id,
     date: (q.issue_date || "").slice(0, 10),
-    party: clinicName(q.clinic_id),
+    party: clinicName(q.clinic_id, q.clinic_name),
     amount: Number(q.total || 0),
     items: (itemsByQuote.get(q.id) || []).map(it => ({
       name: it.product_name || "(不明)",
@@ -562,7 +563,7 @@ export default function QuotesPage() {
                       {sc.label}
                     </span>
                   </td>
-                  <td className="px-2 py-1.5">{clinicName(q.clinic_id)}</td>
+                  <td className="px-2 py-1.5">{clinicName(q.clinic_id, q.clinic_name)}</td>
                   <td className="px-2 py-1.5 text-center text-[12px] text-gray-600">{fmtDate(q.issue_date)}</td>
                   <td className="px-2 py-1.5 text-center text-[12px] text-gray-600">{q.expiry_date ? fmtDate(q.expiry_date) : "—"}</td>
                   <td className="px-2 py-1.5 text-right text-[12px] font-bold">{fmtYen(q.total)}</td>
@@ -628,7 +629,7 @@ function ImportModal({
   importNotes: string; setImportNotes: (v: string) => void
   importPreview: { productName: string; quantity: number; price: number; listPrice: number | null; cost: number | null }[]
   importMeta: { clinicNameGuess: string | null; issueDateGuess: string | null; notesGuess: string | null }
-  quotes: Quote[]; clinicName: (id: string | null) => string
+  quotes: Quote[]; clinicName: (id: string | null, manual?: string | null) => string
   importing: boolean; importError: string
   onClose: () => void; onImport: () => void
 }) {
@@ -743,7 +744,7 @@ function ImportModal({
               <label className="block text-[11px] text-gray-700 font-bold mb-1">置き換え先の見積書</label>
               <select value={importTargetQuoteId} onChange={e => setImportTargetQuoteId(e.target.value)} className="w-full px-2 py-1.5 border border-gray-200 rounded text-sm bg-white">
                 <option value="">選択してください</option>
-                {quotes.map(q => <option key={q.id} value={q.id}>{q.quote_number}（{clinicName(q.clinic_id)}）</option>)}
+                {quotes.map(q => <option key={q.id} value={q.id}>{q.quote_number}（{clinicName(q.clinic_id, q.clinic_name)}）</option>)}
               </select>
               <p className="text-[10px] text-amber-700 mt-1">⚠️ 選んだ見積書の明細は、インポートしたデータで完全に上書きされます。</p>
             </div>
