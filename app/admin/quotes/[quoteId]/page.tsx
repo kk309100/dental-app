@@ -34,6 +34,7 @@ export default function QuoteDetailPage({ params }: { params: Promise<{ quoteId:
   const [quote, setQuote] = useState<Quote | null>(null)
   const [clinic, setClinic] = useState<Clinic | null>(null)
   const [items, setItems] = useState<QuoteItem[]>([])
+  const orderable = items.filter(it => !(it as { is_memo?: boolean }).is_memo)   // メモ行は、注文・売上の対象にしない
   const [prods, setProds] = useState<Map<string, Prod>>(new Map())
   const [loading, setLoading] = useState(true)
   const [company, setCompany] = useState<Company>(COMPANY_DEFAULT)
@@ -98,19 +99,19 @@ export default function QuoteDetailPage({ params }: { params: Promise<{ quoteId:
     if (!quote) return
     if (!clinic) { alert("この見積書は医院が選ばれていません（宛名の手入力のみ）。注文・売上にするには、見積の修正で、登録済みの医院を選んでください。"); return }
     if (quote.status === "converted") { alert("既に売上化済みです"); return }
-    if (items.length === 0) { alert("明細がありません"); return }
+    if (orderable.length === 0) { alert("明細がありません"); return }
 
     if (!confirm(`「${quote.quote_number}」を実行しますか？\n\n  ・在庫ある商品 → 注文として作成（出荷準備可能）\n  ・在庫不足 → 発注プールに追加（後で発注確定）\n\n見積書のステータスは「売上化済」になります。`)) return
 
     setBusy(true)
     try {
       // 1. 在庫確認
-      const productIds = items.map(it => it.product_id).filter(Boolean) as string[]
+      const productIds = orderable.map(it => it.product_id).filter(Boolean) as string[]
       const { data: products } = await supabase.from("products").select("id,stock").in("id", productIds)
       const stockMap = new Map((products || []).map((p: any) => [p.id, Number(p.stock || 0)]))
 
       // 2. 注文作成 (status="準備中": 在庫ある分は出荷準備可能、不足分は発注後に出荷)
-      const totalPrice = items.reduce((s, it) => s + Number(it.price) * Number(it.quantity), 0)
+      const totalPrice = orderable.reduce((s, it) => s + Number(it.price) * Number(it.quantity), 0)
       const { data: ord, error: oe } = await supabase.from("orders").insert({
         clinic_id: quote.clinic_id,
         status: "準備中",
@@ -122,7 +123,7 @@ export default function QuoteDetailPage({ params }: { params: Promise<{ quoteId:
       if (oe || !ord) throw new Error("注文作成失敗: " + oe?.message)
 
       // 3. 注文明細
-      const itemRows = items.map((it, i) => ({
+      const itemRows = orderable.map((it, i) => ({
         order_id: ord.id,
         product_id: it.product_id,
         product_name: it.product_name,
@@ -136,7 +137,7 @@ export default function QuoteDetailPage({ params }: { params: Promise<{ quoteId:
       // 4. 在庫充足判定
       let inStockCount = 0
       let shortCount = 0
-      for (const it of items) {
+      for (const it of orderable) {
         if (!it.product_id) { shortCount++; continue }
         const stock = stockMap.get(it.product_id) || 0
         if (stock >= Number(it.quantity)) inStockCount++
@@ -216,7 +217,7 @@ export default function QuoteDetailPage({ params }: { params: Promise<{ quoteId:
       if (oe || !ord) throw new Error("注文作成失敗: " + oe?.message)
 
       // 2) 注文明細を作成
-      const itemsPayload = items.map((it, i) => ({
+      const itemsPayload = orderable.map((it, i) => ({
         order_id: ord.id,
         product_id: it.product_id,
         product_name: it.product_name,
@@ -338,7 +339,7 @@ export default function QuoteDetailPage({ params }: { params: Promise<{ quoteId:
       <div className="oq">
         <style>{PRINT_CSS}</style>
         {/* 明細から選んで発注（画面上のみ。印刷には出ない） */}
-        {items.length > 0 && (
+        {orderable.length > 0 && (
           <details className="no-print" style={{ maxWidth: 794, margin: "12px auto 0", background: "#fff", border: "1px solid #e5e7eb", borderRadius: 8, padding: "8px 12px", fontFamily: "sans-serif" }}>
             <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 700, color: "#374151" }}>📦 明細から選んで発注する（在庫があっても、選んだ商品だけ、強制的に発注プールへ追加）</summary>
             <div style={{ marginTop: 8 }}>
@@ -346,7 +347,7 @@ export default function QuoteDetailPage({ params }: { params: Promise<{ quoteId:
                 {orderingId ? "処理中…" : `📦 チェックした商品を発注（${checkedIds.size}）`}
               </button>
               <div style={{ maxHeight: 260, overflowY: "auto", marginTop: 8, fontSize: 12 }}>
-                {items.map(it => (
+                {orderable.map(it => (
                   <label key={it.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "3px 0", borderBottom: "1px solid #f3f4f6" }}>
                     <input type="checkbox" checked={checkedIds.has(it.id)} onChange={() => toggleChecked(it.id)} />
                     <span style={{ flex: 1 }}>{it.product_name}</span>

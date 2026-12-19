@@ -7,7 +7,7 @@ import { fmtDate, getClinicPrefix, getCorporateLabel } from "@/lib/invoice"
 
 export type Quote = { id: string; clinic_id: string | null; clinic_name?: string | null; title: string | null; quote_number: string; issue_date: string; expiry_date: string | null; subtotal: number; tax: number; total: number; notes: string | null }
 export type Clinic = { id: string; name: string; corporate_name: string | null; clinic_type: string | null }
-export type Item = { id: string; product_id: string | null; product_name: string | null; quantity: number; price: number; list_price: number | null; sort_order: number; section_label?: string | null; note?: string | null }
+export type Item = { id: string; is_memo?: boolean; product_id: string | null; product_name: string | null; quantity: number; price: number; list_price: number | null; sort_order: number; section_label?: string | null; note?: string | null }
 export type Prod = { id: string; product_code: string | null; manufacturer: string | null }
 export type Row = { kind: "sec"; label: string } | { kind: "item"; it: Item; no: number } | { kind: "sub"; label: string; amount: number } | { kind: "gap" }
 const yen = (n: number) => Math.round(n).toLocaleString("ja-JP")
@@ -29,7 +29,7 @@ export default function QuoteDoc({ quote, clinic, items, prods, company, unit, s
     const g: Row[] = []
     const label = it.section_label || null
     if (label && label !== (items[idx - 1]?.section_label || null)) g.push({ kind: "sec", label })
-    g.push({ kind: "item", it, no: idx + 1 })
+    g.push({ kind: "item", it, no: items.slice(0, idx + 1).filter(x => !x.is_memo).length })
     if (showTotal && label && label !== (items[idx + 1]?.section_label || null)) {
       g.push({ kind: "sub", label, amount: items.filter(x => (x.section_label || null) === label).reduce((n, x) => n + Number(x.price) * Number(x.quantity), 0) })
       if (items[idx + 1]) g.push({ kind: "gap" })
@@ -60,6 +60,7 @@ export default function QuoteDoc({ quote, clinic, items, prods, company, unit, s
     if (r.kind === "gap") return [<div className="gapc" key={i + "g"} />]
     if (r.kind === "sub") return [<div className="subl" key={i + "l"} style={{ gridColumn: `1 / span ${span}` }}>{r.label} 小計</div>, <div className="subr" key={i + "r"}>{yen(r.amount)}</div>, ...(hasNote ? [<div className="subr" key={i + "n"} />] : [])]
     const it = r.it
+    if (it.is_memo) return [<div className="c" key={i + "a"} />, <div className="nmcell" key={i + "b"} style={{ gridColumn: "2 / -1" }}><div className="nm2" style={{ whiteSpace: "pre-wrap" }}>{it.product_name}</div></div>]
     const p = it.product_id ? prods.get(it.product_id) : undefined
     if (unit) return [
       <div className="c" key={i + "a"}>{r.no}</div>,

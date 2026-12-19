@@ -30,6 +30,7 @@ type Line = {
   quantity: number
   cost: number       // 仕入価格
   note?: string       // 行ごとの備考（見積書の「摘要」欄に出る）
+  isMemo?: boolean    // メモ行（文字だけの行。数量・金額なし、合計に入らない）
   sectionLabel?: string | null  // 合算見積の、元の見積書の見出し（直さずに、そのまま持ち回る）
   listPrice: number  // 定価
   price: number      // 販売価格（実際の単価）
@@ -130,6 +131,7 @@ function CreateQuotePage() {
           price: Number(it.price || 0),
           note: it.note || "",
           sectionLabel: it.section_label || null,
+          isMemo: !!it.is_memo,
         })))
       }
     }
@@ -147,6 +149,9 @@ function CreateQuotePage() {
   }
   function addLine() {
     setLines((prev) => [...prev, { productId: null, productName: "", quantity: 1, cost: 0, listPrice: 0, price: 0, note: "" }])
+  }
+  function addMemoLine() {
+    setLines((prev) => [...prev, { productId: null, productName: "", quantity: 0, cost: 0, listPrice: 0, price: 0, note: "", isMemo: true }])
   }
   // 明細テーブル内で Enter を押したら、次の入力欄へフォーカスを移す
   // （最後の行の最後の欄なら、新しい行を追加してそこへ移動）
@@ -237,7 +242,7 @@ function CreateQuotePage() {
   async function createQuote() {
     setError("")
     const clinicNameToSave = clinicId ? null : (clinicName.trim() || null)
-    const validLines = lines.filter((l) => l.productName.trim() && l.quantity > 0)
+    const validLines = lines.filter((l) => l.productName.trim() && (l.isMemo || l.quantity > 0))
     if (validLines.length === 0) { setError("明細を1件以上入力してください"); return }
 
     setSubmitting(true)
@@ -269,6 +274,7 @@ function CreateQuotePage() {
           sort_order: i,
           ...(l.note && l.note.trim() ? { note: l.note.trim() } : {}),
           ...(l.sectionLabel ? { section_label: l.sectionLabel } : {}),
+          ...(l.isMemo ? { is_memo: true } : {}),
         }))
         const { error: e2 } = await supabase.from("quote_items").insert(itemsPayload)
         if (e2) throw new Error("明細保存失敗: " + e2.message)
@@ -306,6 +312,7 @@ function CreateQuotePage() {
         sort_order: i,
         ...(l.note && l.note.trim() ? { note: l.note.trim() } : {}),
         ...(l.sectionLabel ? { section_label: l.sectionLabel } : {}),
+        ...(l.isMemo ? { is_memo: true } : {}),
       }))
       const { error: e2 } = await supabase.from("quote_items").insert(itemsPayload)
       if (e2) throw new Error("明細保存失敗: " + e2.message)
@@ -457,9 +464,20 @@ function CreateQuotePage() {
               const markup = calcMarkup(l.listPrice, l.price)
               const lineSubtotal = l.price * l.quantity
               const grossWarn = isInternal && l.cost > 0 && grossRate < 20
+              if (l.isMemo) return (
+                <tr key={i} className="border-t border-gray-100 bg-yellow-50">
+                  <td className="px-2 py-1 text-gray-400 text-[10px]">メモ</td>
+                  <td className="px-2 py-1" colSpan={isInternal ? 10 : 7}>
+                    <input value={l.productName} onChange={(e) => updateLine(i, { productName: e.target.value })}
+                      placeholder="メモ（文字だけの行。数量・金額は出ません。例：【特別条件】12月末までの成約）"
+                      className="w-full px-2 py-1 border border-yellow-300 rounded text-xs bg-white" />
+                  </td>
+                  <td className="px-2 py-1 text-center"><button onClick={() => removeLine(i)} className="text-red-500 text-sm">×</button></td>
+                </tr>
+              )
               return (
                 <tr key={i} className="border-t border-gray-100">
-                  <td className="px-2 py-1 text-gray-400">{i + 1}</td>
+                  <td className="px-2 py-1 text-gray-400">{lines.slice(0, i + 1).filter(x => !x.isMemo).length}</td>
                   <td className="px-2 py-1 relative">
                     <input
                       value={l.productName}
@@ -576,6 +594,7 @@ function CreateQuotePage() {
         </table>
         <div className="p-2 border-t border-gray-100 bg-gray-50">
           <button onClick={addLine} className="text-xs px-3 py-1.5 bg-white border border-gray-200 rounded hover:bg-gray-100">＋ 行を追加</button>
+          <button onClick={addMemoLine} className="text-xs px-3 py-1.5 bg-yellow-50 border border-yellow-300 rounded hover:bg-yellow-100 ml-2">＋ メモ行を追加</button>
         </div>
       </div>
 

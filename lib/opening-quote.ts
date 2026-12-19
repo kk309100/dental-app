@@ -30,7 +30,7 @@ export async function findQuotes(input: string): Promise<QuoteLite[]> {
 export async function loadQuoteItems(quoteIds: string[]): Promise<QuoteItem[]> {
   if (quoteIds.length === 0) return []
   const { data } = await supabase.from("quote_items").select("*").in("quote_id", quoteIds).order("sort_order")
-  return (data as QuoteItem[]) || []
+  return ((data as QuoteItem[]) || []).filter(i => !(i as { is_memo?: boolean }).is_memo)
 }
 
 /** 内訳1つぶんの、金額（税別）・定価合計・利益・利益率 */
