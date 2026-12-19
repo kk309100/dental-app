@@ -2,12 +2,17 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { supabase } from "@/lib/supabase"
+import { supabase, fetchAll } from "@/lib/supabase"
+import { romajiAlt } from "@/lib/romaji"
 import { putCartHandoff } from "@/lib/cart-handoff"
 
 type Template = { id: string; name: string }
 type Item = { id: string; template_id: string; product_id: string; quantity: number; sort_no: number; product_name: string }
 type Found = { id: string; name: string; product_code: string | null }
+
+function nfkc(s: string) { return String(s || "").normalize("NFKC").toLowerCase() }
+function kata(s: string) { return s.replace(/[ぁ-ん]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60)) }
+function searchKey(s: string) { return kata(nfkc(s)) }
 
 const C = { primary: "#059669", border: "#e5e7eb", sub: "#6b7280", text: "#111827", accent: "#ea580c" }
 const btn = { padding: "8px 12px", borderRadius: 10, border: `1px solid ${C.border}`, background: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" } as const
@@ -22,6 +27,7 @@ export default function TemplateOrderPage() {
   const [newName, setNewName] = useState("")
   const [query, setQuery] = useState("")
   const [found, setFound] = useState<Found[]>([])
+  const [allProducts, setAllProducts] = useState<Found[]>([])
   const [busy, setBusy] = useState(false)
 
   useEffect(() => { init() }, [])
@@ -35,6 +41,7 @@ export default function TemplateOrderPage() {
     setClinicId(profile.clinic_id)
     await load()
     setLoading(false)
+    fetchAll("products", "id,name,product_code", (q: any) => q.eq("active", true).order("name")).then((p: any) => setAllProducts((p as Found[]) || []))
   }
 
   async function load() {
@@ -88,13 +95,12 @@ export default function TemplateOrderPage() {
     await load()
   }
 
-  async function search(q: string) {
+  function search(q: string) {
     setQuery(q)
-    const k = q.trim().replace(/[%,()]/g, " ")
+    const k = searchKey(q.trim())
     if (k.length < 2) { setFound([]); return }
-    const { data } = await supabase.from("products").select("id,name,product_code").eq("active", true)
-      .or(`name.ilike.%${k}%,product_code.ilike.%${k}%`).order("name").limit(20)
-    setFound((data as Found[]) || [])
+    const alt = romajiAlt(q) ? searchKey(romajiAlt(q)!) : ""
+    setFound(allProducts.filter((p) => { const t = searchKey(`${p.name} ${p.product_code || ""}`); return t.includes(k) || (!!alt && t.includes(alt)) }).slice(0, 20))
   }
 
   async function addProduct(tid: string, p: Found) {
