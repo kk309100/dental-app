@@ -13,6 +13,7 @@ import { shipOrders } from "@/lib/shipment"
 import { bulkUpsertClinicPrices } from "@/lib/pricing"
 import { fmtYen, parseDbDate } from "@/lib/invoice"
 import { sortByInputOrder } from "@/lib/order-item-sort"
+import { safeFrom } from "@/lib/back-to"
 
 type Order = { id: string; clinic_id: string; status: string; created_at: string; delivery_number: string | null }
 type Item = { id: string; order_id: string; product_id: string | null; product_name: string | null; quantity: number; price: number; delivered_quantity?: number | null; stock_deducted?: number | null }
@@ -81,6 +82,8 @@ export default function EasyDeliveryPage() {
 
   // 注文の編集から戻ってきたときは、同じ医院の画面を開き直す
   const [reopened, setReopened] = useState(false)
+  const [backTo, setBackTo] = useState<string | null>(null)   // 仕入れ登録などから来たときの戻り先
+  useEffect(() => { setBackTo(safeFrom(new URLSearchParams(window.location.search).get("from"))) }, [])
   useEffect(() => {
     if (loading || reopened) return
     setReopened(true)
@@ -126,6 +129,9 @@ export default function EasyDeliveryPage() {
     }
     const s = targets.length > 0 ? await shipOrders(targets) : { shipped: [] as string[], errors: [] as string[] }
     setDone({ ids: s.shipped, clinicName: current.clinic.name, errors: [...errors, ...s.errors] })
+    if (s.shipped.length > 0) {   // 納品書を作った医院を覚える（仕入れ登録の画面に戻ったとき「作成済み」と出す）
+      try { const k = "denthub:deliveredClinics"; const arr: string[] = JSON.parse(sessionStorage.getItem(k) || "[]"); if (!arr.includes(current.clinic.id)) arr.push(current.clinic.id); sessionStorage.setItem(k, JSON.stringify(arr)) } catch { /* 保存できなくても、納品書は作れている */ }
+    }
     setClinicId("")
     await load()
     setBusy(false)
@@ -138,7 +144,7 @@ export default function EasyDeliveryPage() {
     <div className="max-w-2xl mx-auto space-y-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <h1 className="text-2xl font-extrabold text-gray-900">🚚 かんたん納品</h1>
-        <Link href="/admin/shipping" className="shrink-0 text-base font-bold px-4 py-3 rounded-xl border-2 border-gray-300 bg-white text-gray-700 hover:bg-gray-50 no-print">✕ かんたん画面をやめる</Link>
+        <Link href={backTo || "/admin/shipping"} className="shrink-0 text-base font-bold px-4 py-3 rounded-xl border-2 border-gray-300 bg-white text-gray-700 hover:bg-gray-50 no-print">{backTo ? "← 仕入れ登録に戻る" : "✕ かんたん画面をやめる"}</Link>
       </div>
       <p className="text-base text-gray-600">① 医院を押す → ② 届ける商品を確かめる → ③ 納品書を印刷</p>
 
@@ -152,6 +158,7 @@ export default function EasyDeliveryPage() {
             </>
           )}
           {done.errors.map((e, i) => <p key={i} className="text-base font-bold text-red-700">⚠ {e}</p>)}
+          {backTo && <Link href={backTo} className={big + " block text-center bg-white border-2 border-emerald-600 text-emerald-700"}>← 仕入れ登録に戻って、次の医院へ</Link>}
           <button onClick={() => setDone(null)} className="text-base underline text-gray-600">閉じる</button>
         </div>
       )}

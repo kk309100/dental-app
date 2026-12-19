@@ -125,6 +125,17 @@ export default function ReceivingPage() {
   }>(null)
 
   useEffect(() => { fetchData() }, [])
+  // 納品の画面から戻ってきたとき、登録後の「医院ごとの納品」の枠を、元に戻す
+  const [deliveredClinics, setDeliveredClinics] = useState<string[]>([])
+  useEffect(() => {
+    try {
+      if (new URLSearchParams(window.location.search).get("restore") === "1") {
+        const saved = sessionStorage.getItem("denthub:postReceive")
+        if (saved) setPostReceiveResult(JSON.parse(saved))
+      }
+      setDeliveredClinics(JSON.parse(sessionStorage.getItem("denthub:deliveredClinics") || "[]"))
+    } catch { /* 戻せなくても、仕入れ登録そのものには影響しない */ }
+  }, [])
 
   async function fetchData(opts?: { silent?: boolean }) {
     if (!opts?.silent) setLoading(true)
@@ -805,7 +816,9 @@ export default function ReceivingPage() {
       } catch { /* スキップ */ }
     }
 
-    setPostReceiveResult({
+    try { sessionStorage.removeItem("denthub:deliveredClinics") } catch { /* 無視 */ }
+    setDeliveredClinics([])
+    const postResult = {
       receivedRows: validRows.length,
       totalAmount,
       nowShippable: nowShippableList,
@@ -813,7 +826,9 @@ export default function ReceivingPage() {
       byClinic: Array.from(clinicSummary.values()).sort((a, b) => b.ready - a.ready || a.clinicName.localeCompare(b.clinicName, "ja")),
       // 照会に失敗した場合は誤案内を避けるため空にする
       unregistered: pendingLookupOk ? receivedLines.filter((l) => !productIdsWithPendingOrder.has(l.productId)) : [],
-    })
+    }
+    try { sessionStorage.setItem("denthub:postReceive", JSON.stringify(postResult)) } catch { /* 保存できなくても、画面には出る */ }
+    setPostReceiveResult(postResult)
   }
 
   // 指定注文を「納品済み」に更新して納品書印刷ページを開く
@@ -970,7 +985,8 @@ export default function ReceivingPage() {
                     <span className="ml-2 text-emerald-700 font-bold">{c.ready > 0 ? `納品できる ${c.ready}件` : ""}</span>
                     {c.waiting > 0 && <span className="ml-2 text-amber-700">{c.ready > 0 ? "／" : ""}一部だけ届いた {c.waiting}件</span>}
                   </span>
-                  <a href={`/admin/delivery-easy?clinic=${encodeURIComponent(c.clinicId)}`}
+                  {deliveredClinics.includes(c.clinicId) && <span className="shrink-0 text-[12px] font-bold text-emerald-700">✓ 納品書 作成済み</span>}
+                  <a href={`/admin/delivery-easy?clinic=${encodeURIComponent(c.clinicId)}&from=${encodeURIComponent("/admin/receiving?restore=1")}`}
                     className="shrink-0 px-3 py-1 text-[12px] font-bold rounded bg-emerald-600 text-white hover:bg-emerald-700">
                     📄 納品書を作る（金額を確認）
                   </a>
