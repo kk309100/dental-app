@@ -120,6 +120,7 @@ export default function ReceivingPage() {
     totalAmount: number
     nowShippable: { orderId: string; clinicId: string; clinicName: string; deliveryNumber: string; itemCount: number; totalPrice: number }[]
     partiallyImpacted: number  // 入庫商品を含むがまだ出荷不可な注文数
+    byClinic: { clinicId: string; clinicName: string; ready: number; waiting: number }[]  // 医院ごとの、納品できる注文・まだ待っている注文
     unregistered: { productId: string; name: string; qty: number }[]  // 待っている医院注文が無い入荷（紙注文などの入力漏れ候補）
   }>(null)
 
@@ -728,6 +729,12 @@ export default function ReceivingPage() {
     // 3) 全 items の在庫が足りる注文だけ "出荷可能" として通知
     let nowShippableList: typeof postReceiveResult extends infer T ? (T extends { nowShippable: infer L } ? L : never) : never = [] as any
     let partiallyImpacted = 0
+    const clinicSummary = new Map<string, { clinicId: string; clinicName: string; ready: number; waiting: number }>()
+    const bumpClinic = (clinicId: string, clinicName: string, key: "ready" | "waiting") => {
+      const c = clinicSummary.get(clinicId) || { clinicId, clinicName, ready: 0, waiting: 0 }
+      c[key]++
+      clinicSummary.set(clinicId, c)
+    }
     const productIdsWithPendingOrder = new Set<string>()  // 未納品の医院注文が待っている商品ID
     let pendingLookupOk = false
     if (stockedProductIds.length > 0) {
@@ -777,6 +784,7 @@ export default function ReceivingPage() {
               const allOk = its.every(it => Number(stockMap.get(it.product_id) || 0) >= remainingNeed(it))   // 受注処理で、すでに在庫から引いた分は、除く
               const ord = pendingOrders.find((o: any) => o.id === oid)
               if (!ord) continue
+              bumpClinic(ord.clinic_id, clinicMap.get(ord.clinic_id) || "(医院不明)", allOk ? "ready" : "waiting")
               if (allOk) {
                 shippable.push({
                   orderId: oid,
@@ -802,6 +810,7 @@ export default function ReceivingPage() {
       totalAmount,
       nowShippable: nowShippableList,
       partiallyImpacted,
+      byClinic: Array.from(clinicSummary.values()).sort((a, b) => b.ready - a.ready || a.clinicName.localeCompare(b.clinicName, "ja")),
       // 照会に失敗した場合は誤案内を避けるため空にする
       unregistered: pendingLookupOk ? receivedLines.filter((l) => !productIdsWithPendingOrder.has(l.productId)) : [],
     })
@@ -948,6 +957,27 @@ export default function ReceivingPage() {
               onClick={() => setPostReceiveResult(null)}
               className="text-xs text-gray-500 hover:text-gray-700">✕ 閉じる</button>
           </div>
+
+          {postReceiveResult.byClinic.length > 0 && (
+            <div className="bg-white rounded p-2 mb-3" style={{ border: "2px solid #10b981" }}>
+              <p className="text-xs font-bold text-emerald-900 mb-1">
+                ① 医院ごとに、金額を確かめて、納品書を作る <span className="font-normal text-gray-500">（届けられる商品だけで、納品書になります。残りは注文に残ります）</span>
+              </p>
+              {postReceiveResult.byClinic.map((c) => (
+                <div key={c.clinicId} className="flex items-center justify-between text-xs py-1.5 border-b border-gray-100 last:border-0 gap-2">
+                  <span className="min-w-0">
+                    <strong>{c.clinicName}</strong>
+                    <span className="ml-2 text-emerald-700 font-bold">{c.ready > 0 ? `納品できる ${c.ready}件` : ""}</span>
+                    {c.waiting > 0 && <span className="ml-2 text-amber-700">{c.ready > 0 ? "／" : ""}一部だけ届いた {c.waiting}件</span>}
+                  </span>
+                  <a href={`/admin/delivery-easy?clinic=${encodeURIComponent(c.clinicId)}`}
+                    className="shrink-0 px-3 py-1 text-[12px] font-bold rounded bg-emerald-600 text-white hover:bg-emerald-700">
+                    📄 納品書を作る（金額を確認）
+                  </a>
+                </div>
+              ))}
+            </div>
+          )}
 
           {postReceiveResult.nowShippable.length === 0 && postReceiveResult.partiallyImpacted === 0 && (
             <p className="text-xs text-emerald-800">
