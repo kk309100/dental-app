@@ -6,6 +6,7 @@ import { supabase, fetchAll } from "@/lib/supabase"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode"
 import { playBeep } from "@/lib/beep"
+import { takeCartHandoff } from "@/lib/cart-handoff"
 
 const SCAN_FORMATS = [
   Html5QrcodeSupportedFormats.EAN_13,
@@ -236,6 +237,42 @@ function OrderPageInner() {
     router.replace("/order")
   }, [loading, searchParams])
 
+  // 歯式図注文・テンプレート注文から渡された商品を、カートに入れる
+  useEffect(() => {
+    if (loading || products.length === 0) return
+    if (searchParams.get("handoff") !== "1") return
+    const lines = takeCartHandoff()
+    router.replace("/order")
+    if (lines.length === 0) return
+    setCart((prev) => {
+      let next = [...prev]
+      for (const l of lines) {
+        const p = products.find((x) => x.id === l.productId)
+        if (!p) continue
+        const ex = next.find((i) => i.id === p.id)
+        if (ex) next = next.map((i) => i.id === p.id ? { ...i, quantity: i.quantity + l.quantity } : i)
+        else next.push({ ...p, quantity: l.quantity })
+      }
+      return next
+    })
+    setShowCart(true)
+    if (lines.some((l) => !products.find((x) => x.id === l.productId))) alert("現在、取り扱いのない商品が含まれていたため、その商品はカートに入れていません。")
+  }, [loading, products, searchParams])
+
+  async function saveCartAsTemplate() {
+    const real = cart.filter((i) => !i.manual)
+    if (real.length === 0) { alert("保存できる商品がありません"); return }
+    const name = prompt("テンプレートの名前を入力してください（例：月初の定期注文）")?.trim()
+    if (!name) return
+    const { data: t, error } = await supabase.from("clinic_order_templates").insert({ clinic_id: clinicId, name }).select("id").single()
+    if (error || !t) { alert("保存できませんでした: " + (error?.message || "")); return }
+    const { error: e2 } = await supabase.from("clinic_order_template_items").insert(
+      real.map((i, n) => ({ template_id: t.id, product_id: i.id, quantity: i.quantity, sort_no: n + 1 }))
+    )
+    if (e2) { alert("商品を保存できませんでした: " + e2.message); return }
+    alert("テンプレートに保存しました。メニューの「テンプレート注文」から使えます。")
+  }
+
   function addToCart(product: any) {
     setCart((prev) => {
       const ex = prev.find((i) => i.id === product.id)
@@ -312,7 +349,7 @@ function OrderPageInner() {
       .insert([{ clinic_id: clinicId, status: "注文受付", total_price: total, delivery_number: dn, orderer_name: ordererName.trim(), note: orderNote.trim() || null }]).select().single()
     if (error) { alert("注文作成でエラー"); return }
     await supabase.from("order_items").insert(
-      cart.map((i) => ({ order_id: order.id, product_id: i.manual ? null : i.id, product_name: i.name, quantity: i.quantity, price: i.price }))
+      cart.map((i, n) => ({ order_id: order.id, product_id: i.manual ? null : i.id, product_name: i.name, quantity: i.quantity, price: i.price, sort_no: n + 1 }))
     )
     setLastOrdererName(ordererName.trim())
     setLastOrderId(order.id)
@@ -833,6 +870,9 @@ function OrderPageInner() {
               <button onClick={() => setShowCart(false)} style={{ background: "none", border: "none", cursor: "pointer", padding: 4 }}>
                 <X size={22} color="#9ca3af" strokeWidth={2} />
               </button>
+            </div>
+            <div style={{ textAlign: "right", marginBottom: 6 }}>
+              <button onClick={saveCartAsTemplate} style={{ background: "none", border: "none", color: C.primary, fontSize: 12, fontWeight: 700, cursor: "pointer", padding: 4 }}>📋 この内容をテンプレートに保存</button>
             </div>
             <div style={{ overflowY: "auto", flex: 1 }}>
               {cart.map((item) => (

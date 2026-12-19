@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { supabase } from "@/lib/supabase"
 import {
   ShoppingCart, ClipboardList, Package, ScanLine,
-  ChevronRight, LogOut, RefreshCw, Heart, ClipboardCheck,
+  ChevronRight, LogOut, RefreshCw, Heart, ClipboardCheck, Grid3x3, ListChecks,
 } from "lucide-react"
 
 const MENUS = [
@@ -17,6 +17,24 @@ const MENUS = [
     color: "#059669",
     bg: "#ecfdf5",
     border: "#a7f3d0",
+  },
+  {
+    href: "/order/tooth",
+    Icon: Grid3x3,
+    label: "歯式図注文",
+    desc: "歯をタップして、位置ごとの商品を注文",
+    color: "#db2777",
+    bg: "#fdf2f8",
+    border: "#fbcfe8",
+  },
+  {
+    href: "/order/template",
+    Icon: ListChecks,
+    label: "テンプレート注文",
+    desc: "いつもの組み合わせを、ワンタップで注文",
+    color: "#0d9488",
+    bg: "#f0fdfa",
+    border: "#99f6e4",
   },
   {
     href: "/history",
