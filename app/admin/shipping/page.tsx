@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from "react"
 import { withStockFlag } from "@/lib/stock-managed"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
+import { useFromQuery } from "@/lib/back-to"
 import { supabase, fetchAll, fetchAllData } from "@/lib/supabase"
 import { fmtYen, parseDbDate } from "@/lib/invoice"
 import { GroupViewTabs, useGroupView, type GroupableRow } from "@/app/components/GroupViewTabs"
@@ -34,6 +35,7 @@ export default function ShippingPageWrapper() {
 }
 
 function ShippingPage() {
+  const fromQ = useFromQuery()
   const router = useRouter()
   const sp = useSearchParams()
   // 仕入入荷ページから渡された「事前選択する注文ID」(カンマ区切り)
@@ -502,7 +504,7 @@ function ShippingPage() {
                                 <span className="font-mono text-gray-500 w-12 text-[12px]">{loc ? `[${loc}]` : ""}</span>
                                 <span className="flex-1 truncate">{it.product_name || "(商品名なし)"}</span>
                                 {/* 数量 */}
-                                <a href={`/admin/orders/${o.id}/edit`} className="w-12 text-right tabular-nums px-1 py-0.5 text-[13px] font-bold text-gray-800 underline decoration-dotted"
+                                <a href={`/admin/orders/${o.id}/edit?${fromQ}`} className="w-12 text-right tabular-nums px-1 py-0.5 text-[13px] font-bold text-gray-800 underline decoration-dotted"
                                   title="数量・商品名を直すときは、注文管理の編集画面で直します">{qty}</a>
                                 {/* 仕入（products.cost マスタ更新）*/}
                                 <input key={`cost-${it.id}-${cost}`} type="number" defaultValue={cost}

@@ -6,6 +6,7 @@
 import { deletePoLogged } from "@/lib/po-delete-log"
 import ClinicSelect, { type ClinicOption } from "@/app/components/ClinicSelect"
 import { logOp } from "@/lib/op-log"
+import { safeFrom } from "@/lib/back-to"
 import { planPoDetach, describePoDetach, applyPoDetach } from "@/lib/po-detach"
 import { use, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
@@ -37,7 +38,13 @@ export default function DeliveryEditPage({ params }: { params: Promise<{ orderId
   const router = useRouter()
   // かんたん納品から来たときは、保存・キャンセルのあと、かんたん納品の同じ医院に戻る
   const [backTo, setBackTo] = useState("/admin/orders")
-  useEffect(() => { const c = new URLSearchParams(window.location.search).get("easy"); if (c) setBackTo(`/admin/delivery-easy?clinic=${encodeURIComponent(c)}`) }, [])
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search)
+    const c = sp.get("easy")
+    const from = safeFrom(sp.get("from"))   // 一覧など、来た画面へ戻る
+    if (c) setBackTo(`/admin/delivery-easy?clinic=${encodeURIComponent(c)}`)
+    else if (from) setBackTo(from)
+  }, [])
   const [order, setOrder] = useState<Order | null>(null)
   const [clinicName, setClinicName] = useState("")
   const [lines, setLines] = useState<Line[]>([])

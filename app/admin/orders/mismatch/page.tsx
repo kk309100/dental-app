@@ -4,6 +4,7 @@
 // 「発注書に入っている明細」のうち、注文の数量と、発注書の数量の合計が、1個でも違うものを出す。
 // （発注書に入っていない明細＝在庫から出荷する明細は、対象外）
 import { useEffect, useMemo, useState } from "react"
+import { usePathname } from "next/navigation"
 import Link from "next/link"
 import { supabase, fetchAllData } from "@/lib/supabase"
 
@@ -19,6 +20,7 @@ const DONE = ["納品済み", "納品済"]
 const CANCELLED = ["キャンセル", "取消"]
 
 export default function OrderMismatchPage() {
+  const fromQ = "from=" + encodeURIComponent(usePathname())
   const [loading, setLoading] = useState(true)
   const [orders, setOrders] = useState<Order[]>([])
   const [items, setItems] = useState<Item[]>([])
@@ -141,7 +143,7 @@ export default function OrderMismatchPage() {
                     <td className="px-2 py-1.5 text-right tabular-nums">{r.received}</td>
                     <td className={"px-2 py-1.5 text-right tabular-nums font-bold " + (diff > 0 ? "text-red-600" : "text-amber-700")}>{diff > 0 ? "+" : ""}{diff}<span className="ml-1 text-[11px] font-normal">{diff > 0 ? "発注が多い" : "発注が少ない"}</span></td>
                     <td className="px-2 py-1.5 text-[11px] text-gray-600">{r.pos}</td>
-                    <td className="px-2 py-1.5 whitespace-nowrap"><Link href={`/admin/orders/${r.orderId}/edit`} className="text-[12px] px-2 py-0.5 rounded border border-gray-300 bg-white hover:bg-gray-50">注文を開く</Link></td>
+                    <td className="px-2 py-1.5 whitespace-nowrap"><Link href={`/admin/orders/${r.orderId}/edit?${fromQ}`} className="text-[12px] px-2 py-0.5 rounded border border-gray-300 bg-white hover:bg-gray-50">注文を開く</Link></td>
                   </tr>
                 )
               })}
