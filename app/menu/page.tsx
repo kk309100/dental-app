@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { supabase } from "@/lib/supabase"
 import {
   ShoppingCart, ClipboardList, Package, ScanLine,
-  ChevronRight, LogOut, RefreshCw, Heart, ClipboardCheck, Grid3x3, ListChecks,
+  ChevronRight, LogOut, RefreshCw, Heart, ClipboardCheck, Grid3x3, ListChecks, PackageSearch,
 } from "lucide-react"
 
 const MENUS = [
@@ -44,6 +44,15 @@ const MENUS = [
     color: "#2563eb",
     bg: "#eff6ff",
     border: "#bfdbfe",
+  },
+  {
+    href: "/pending",
+    Icon: PackageSearch,
+    label: "未入荷（お届け待ち）",
+    desc: "まだ届いていない商品を確認",
+    color: "#b45309",
+    bg: "#fffbeb",
+    border: "#fde68a",
   },
   {
     href: "/inventory",
