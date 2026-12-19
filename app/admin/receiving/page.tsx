@@ -502,6 +502,23 @@ export default function ReceivingPage() {
     alert(`覚えました（${matched.length}行）。この仕入先で覚えた記録: ${before}件 → ${aliasMap.size}件`)
   }
 
+  // 在庫を「今の在庫＋入荷数」に更新する。画面を開いた時点の在庫ではなく、書き込む直前の在庫を読み直し、
+  // 読んだ在庫のままのときだけ書く（途中で他の画面が在庫を変えたら、読み直してやり直す）。書き込めなかったときは、エラーにする
+  async function addStockSafely(productId: string, qty: number, extra: { cost?: number; price?: number }): Promise<{ before: number; after: number }> {
+    for (let t = 0; t < 8; t++) {
+      const { data: cur, error: re } = await supabase.from("products").select("stock").eq("id", productId).single()
+      if (re) throw new Error("在庫の読み取りに失敗: " + re.message)
+      const before = Number(cur?.stock || 0)
+      const after = before + qty
+      let q = supabase.from("products").update({ stock: after, ...extra }).eq("id", productId)
+      q = cur?.stock == null ? q.is("stock", null) : q.eq("stock", cur.stock)
+      const { data: upd, error: ue } = await q.select("id")
+      if (ue) throw new Error("在庫の更新に失敗: " + ue.message)
+      if (upd && upd.length > 0) return { before, after }
+    }
+    throw new Error("在庫を更新できませんでした（同時に別の画面が在庫を変えている、または書き込みが許可されていません）")
+  }
+
   async function submitAll() {
     if (validRows.length === 0) { alert("有効な行がありません"); return }
     // 似た商品がある行は、「商品を選ぶ」か「新規として登録」を、必ず、選んでもらう（名前が1文字違うだけで、商品が二重にできるのを防ぐ）
@@ -516,6 +533,13 @@ export default function ReceivingPage() {
       const NL = String.fromCharCode(10)
       alert(`似た商品がある行が、${undecided.length}行あります。` + NL + "登録の前に、各行で「商品を選ぶ」か「新規として登録」を、選んでください。" + NL + NL + undecided.slice(0, 15).map((r) => "・" + r.productName).join(NL))
       return
+    }
+    // 商品名が空・数量が0や空の行は、登録されずに黙って除かれていた（PDFの読み取り漏れが、気づかれない）。除かれる行を、はっきり知らせる
+    const droppedRows = rows.filter((r) => !validRows.includes(r) && (r.productName.trim() || r.pdfName.trim() || r.supplierCode.trim() || String(r.quantity).trim() !== ""))
+    if (droppedRows.length > 0) {
+      const NLd = String.fromCharCode(10)
+      const list = droppedRows.slice(0, 10).map((r) => "・" + (r.productName.trim() || r.pdfName.trim() || r.supplierCode.trim() || "(商品名なし)") + "（数量: " + (String(r.quantity).trim() || "空") + "）").join(NLd)
+      if (!confirm(`次の ${droppedRows.length}行は、商品名が空か、数量が0・空のため、登録されません。` + NLd + NLd + list + (droppedRows.length > 10 ? NLd + "…ほか" + (droppedRows.length - 10) + "行" : "") + NLd + NLd + "このまま、ほかの行だけ登録しますか？（キャンセルで、戻って直せます）")) return
     }
     const newProductNames = validRows.filter((r) => !findProduct(r)).map((r) => r.productName)
     const newProductWarning = newProductNames.length > 0
@@ -532,6 +556,8 @@ export default function ReceivingPage() {
     const receivedAt = `${date}T12:00:00`
     const newLogs: string[] = []
     const stockedProductIds: string[] = []  // 入庫した商品IDをループ内で蓄積
+    const succeededRows: Row[] = []   // 登録できた行（一部だけ失敗したとき、登録できた行は表から外し、失敗した行だけ残す）
+    let failedCount = 0
     const receivedLines: { productId: string; name: string; qty: number }[] = []
 
     // 新しく作る商品で、仕入先の品番がないものには、自社コード（9999＋6桁の連番）を付ける
@@ -615,13 +641,10 @@ export default function ReceivingPage() {
         await learnAlias(row, product.id)
 
         // 在庫 + cost 更新（数量 = 在庫加算）
-        const before = Number(product.stock || 0)
-        const after = before + qty
-        const productUpdate: { stock: number; cost?: number; price?: number } = { stock: after }
+        const productUpdate: { cost?: number; price?: number } = {}
         if (listPrice !== null && Number(product.price || 0) !== listPrice) productUpdate.price = listPrice
         if (price !== null && updateCost && qty > 0) productUpdate.cost = price   // 返品では原価を更新しない
-        const { error: pe } = await supabase.from("products").update(productUpdate).eq("id", product.id)
-        if (pe) throw new Error(pe.message)
+        const { before, after } = await addStockSafely(product.id, qty, productUpdate)
 
         const noOpenPO = qty > 0 && !productIdsWithOpenPO.has(product.id)
         const memoStr = [
@@ -639,11 +662,15 @@ export default function ReceivingPage() {
           unit_price: price,
           ...(backdated ? { created_at: receivedAt } : {}),   // 過去の日付で入荷登録したときは、その日付を入荷日にする
         })
-        if (re) throw new Error(re.message)
+        if (re) {
+          // 入荷の記録が残せなかったときは、増やした在庫を元に戻す（在庫だけ増えて記録がない、を防ぐ）
+          try { await addStockSafely(product.id, -qty, {}) } catch { /* 戻せなかったときは、下のエラーで知らせる */ }
+          throw new Error("入荷の記録を残せなかったため、この行は登録していません: " + re.message)
+        }
 
-        // stock_movements にも記録（テーブル無い場合スキップ）
+        // stock_movements にも記録（失敗しても、入荷そのものは成立しているので、警告として残す）
         try {
-          await supabase.from("stock_movements").insert({
+          const { error: mvErr } = await supabase.from("stock_movements").insert({
             product_id: product.id,
             movement_type: qty < 0 ? "仕入返品" : "入庫",
             quantity: qty,
@@ -653,14 +680,17 @@ export default function ReceivingPage() {
             reason: (qty < 0 ? "返品 " : "") + (parsedMeta?.invoice_number ? `仕入伝票 ${parsedMeta.invoice_number}` : "仕入入力"),
             ...(backdated ? { occurred_at: receivedAt } : {}),
           })
+          if (mvErr) newLogs.push(`⚠ ${product.name}: 在庫の動きの記録だけ残せませんでした（在庫は増えています）: ${mvErr.message}`)
         } catch { /* スキップ */ }
 
+        succeededRows.push(row)
         newLogs.push(`✓ ${product.name} ${qty > 0 ? "+" : ""}${qty}${qty < 0 ? "（返品）" : ""}${productUpdate.price !== undefined ? `（定価 ${fmtYen(Number(product.price || 0))} → ${fmtYen(productUpdate.price)}）` : ""}`)
         if (qty > 0) {   // 返品は、出荷可能な注文の判定には使わない
           stockedProductIds.push(product.id)  // 後の「出荷可能注文」判定で使用
           receivedLines.push({ productId: product.id, name: product.name, qty })
         }
       } catch (e) {
+        failedCount++
         newLogs.push(`✗ ${row.productName}: ${(e as Error).message}`)
       }
       setProgress({ done: i + 1, total: validRows.length })
@@ -668,10 +698,18 @@ export default function ReceivingPage() {
     }
 
     setSubmitting(false)
-    if (newLogs.every((l) => l.startsWith("✓") || l.startsWith("+"))) {
+    if (failedCount === 0) {
       setRows(Array.from({ length: INITIAL_ROWS }, newRow))
       setParsedMeta(null)
       setPdfFile(null)
+    } else {
+      // 一部だけ失敗: 登録できた行は表から外す（残すと、もう一度押したときに、二重に入荷される）。失敗した行だけ残して、直して再登録できる
+      setRows((prev) => {
+        const left = prev.filter((r) => !succeededRows.includes(r))
+        return left.length > 0 ? left : Array.from({ length: INITIAL_ROWS }, newRow)
+      })
+      const NLf = String.fromCharCode(10)
+      alert(`⚠ 登録できなかった行が ${failedCount}行 あります（登録できた行: ${succeededRows.length}行）。` + NLf + NLf + newLogs.filter((l) => l.startsWith("✗")).slice(0, 10).join(NLf) + NLf + NLf + "登録できた行は、表から外しました。残っている行が、登録できなかった行です。直して、もう一度登録してください。")
     }
     // 入荷した商品を、待っている注文（準備中）へ、先に注文した順に確保する（箱のみ）。確保した分は、在庫から引いて、その注文の分として取り置く
     if (stockedProductIds.length > 0) {
