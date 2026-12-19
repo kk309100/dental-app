@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import { usePathname } from "next/navigation"
 import ClinicSelect from "@/app/components/ClinicSelect"
 import { romajiAlt } from "@/lib/romaji"
 import Link from "next/link"
@@ -15,6 +16,7 @@ type OrderItem = { id: string; order_id: string; product_name: string | null; qu
 type Clinic = { id: string; name: string; corporate_name?: string | null; payment_method?: string | null }
 
 export default function DeliveriesPage() {
+  const fromPath = usePathname()
   const [orders, setOrders] = useState<Order[]>([])
   // 納品日の編集（一覧の日付を押すと、その場で直せる。保存しても、画面は読み込み直さない）
   const [dateEdit, setDateEdit] = useState<{ id: string; value: string } | null>(null)
@@ -169,7 +171,7 @@ export default function DeliveriesPage() {
             className="px-3 py-2 bg-emerald-600 text-white text-sm font-bold rounded hover:bg-emerald-700">
             ＋ 出荷準備（在庫減算→納品書発行）
           </Link>
-          <Link href="/admin/orders/new?mode=paper"
+          <Link href={`/admin/orders/new?mode=paper&from=${encodeURIComponent(fromPath)}`}
             className="px-3 py-2 bg-amber-100 text-amber-800 text-sm font-bold rounded hover:bg-amber-200"
             title="紙・電話で受けてデントハブに未入力だった注文を登録し、その場で納品書を発行します">
             📝 紙注文の納品書を作成

@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { romajiAlt } from "@/lib/romaji"
-import { useRouter } from "next/navigation"
+import { useRouter, usePathname } from "next/navigation"
 import { supabase, fetchAll } from "@/lib/supabase"
 import { fmtYen } from "@/lib/invoice"
 
@@ -24,6 +24,7 @@ const yearsAgo = (n: number) => { const d = new Date(); d.setFullYear(d.getFullY
 
 export default function HistoryPage() {
   const router = useRouter()
+  const fromPath = usePathname()
   const [picked, setPicked] = useState<Record<string, number>>({})   // 注文に入れる商品ID → 数量
   const [clinics, setClinics] = useState<Clinic[]>([])
   const [clinicId, setClinicId] = useState("")
@@ -95,7 +96,7 @@ export default function HistoryPage() {
   function startOrder() {
     if (!clinicId) return
     const items = Object.entries(picked).map(([pid, q]) => `${pid}:${q}:${prodByPid.get(pid)?.lastPrice ?? ""}`).join(";")
-    router.push(`/admin/orders/new?clinic=${clinicId}&items=${encodeURIComponent(items)}`)
+    router.push(`/admin/orders/new?clinic=${clinicId}&items=${encodeURIComponent(items)}&from=${encodeURIComponent(fromPath)}`)
   }
 
   const list = mode === "lines" ? filtered : products

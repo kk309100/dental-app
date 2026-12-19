@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, usePathname } from "next/navigation"
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode"
 import { applyProductSearch } from "@/lib/product-search"
 import { supabase } from "@/lib/supabase"
@@ -56,6 +56,7 @@ async function findProducts(code: string): Promise<Product[]> {
 
 export default function AdminScanPage() {
   const router = useRouter()
+  const fromPath = usePathname()
   const [scanning, setScanning] = useState(false)
   const [camError, setCamError] = useState("")
   const [last, setLast] = useState<Product | null>(null)
@@ -131,7 +132,7 @@ export default function AdminScanPage() {
   function startOrder() {
     if (rows.length === 0) return
     const items = rows.map(r => `${r.product.id}:${r.qty}`).join(";")
-    router.push(`/admin/orders/new?items=${encodeURIComponent(items)}`)
+    router.push(`/admin/orders/new?items=${encodeURIComponent(items)}&from=${encodeURIComponent(fromPath)}`)
   }
 
   const big = "flex items-center justify-center rounded-xl font-bold"

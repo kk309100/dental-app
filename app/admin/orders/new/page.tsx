@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { romajiToKatakana, romajiAlt } from "@/lib/romaji"
 import { useRouter, useSearchParams } from "next/navigation"
+import { safeFrom } from "@/lib/back-to"
 import Link from "next/link"
 import { supabase, fetchAll } from "@/lib/supabase"
 import { fmtYen, parseDbDate } from "@/lib/invoice"
@@ -55,6 +56,7 @@ function NumInput({ value, onChange, className, step }: { value: number; onChang
 function NewOrderPage() {
   const router = useRouter()
   const search = useSearchParams()
+  const backTo = safeFrom(search.get("from")) || "/admin/orders"   // 来た画面があれば、保存・キャンセルのあと、そこへ戻る
   const copyFromId = search.get("copy") // 過去注文コピー
   const initialClinicId = search.get("clinic")
   // 紙・電話などデントハブ未入力で受けた注文を後から登録し、納品書を発行するモード
@@ -629,7 +631,7 @@ function NewOrderPage() {
     }
     alert(`注文を作成しました（${deliveryNumber}）${willDeduct ? "\n在庫を出庫処理しました。" : ""}${extraMsg}`)
     if (paperMode && status === "納品済み") router.push(`/admin/deliveries/print?ids=${orderId}`)
-    else router.push("/admin/orders")
+    else router.push(backTo)
   }
 
   async function save(next = false, confirmed = false) {
@@ -752,7 +754,7 @@ function NewOrderPage() {
         <div className="flex items-center gap-2">
           <Link href="/admin/order-easy" className="px-3 py-1.5 rounded-lg text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700">かんたん画面にする</Link>
           <button onClick={clearAll} className="text-xs text-gray-500 hover:text-red-500 underline">クリア</button>
-          <Link href="/admin/orders" className="text-xs text-gray-500 underline">← 一覧</Link>
+          <Link href={backTo} className="text-xs text-gray-500 underline">← 戻る</Link>
         </div>
       </div>
 
@@ -1141,7 +1143,7 @@ function NewOrderPage() {
           <div className="text-[11px] text-gray-500">合計</div>
           <div className="text-lg font-bold tabular-nums">{fmtYen(total)}</div>
         </div>
-        <Link href="/admin/orders" className="px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 rounded">キャンセル</Link>
+        <Link href={backTo} className="px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 rounded">キャンセル</Link>
         {!paperMode && (
           <button
             onClick={() => save(true)}

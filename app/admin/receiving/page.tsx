@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import { usePathname } from "next/navigation"
 import { remainingNeed, allocateStockToWaitingOrders } from "@/lib/order-stock"
 import SupplierSearchSelect from "../_components/SupplierSearchSelect"
 import { shipOrders } from "@/lib/shipment"
@@ -49,6 +50,7 @@ const newRow = (): Row => ({
 const INITIAL_ROWS = 10
 
 export default function ReceivingPage() {
+  const fromPath = usePathname()
   const [products, setProducts] = useState<Product[]>([])
   // JANコードの照合: 数字だけにして、先頭の0は無視する（13桁と、先頭に0が付いた14桁を、同じJANとして扱う）
   const normJan = (v: string | null | undefined) => String(v || "").normalize("NFKC").replace(/\D/g, "").replace(/^0+/, "")
@@ -991,7 +993,7 @@ export default function ReceivingPage() {
                 ))}
               </ul>
               <a
-                href={`/admin/orders/new?mode=paper&items=${postReceiveResult.unregistered.map((l) => `${l.productId}:${l.qty}`).join(";")}`}
+                href={`/admin/orders/new?mode=paper&items=${postReceiveResult.unregistered.map((l) => `${l.productId}:${l.qty}`).join(";")}&from=${encodeURIComponent(fromPath)}`}
                 className="inline-block px-3 py-1.5 bg-amber-500 text-white text-xs font-bold rounded hover:bg-amber-600"
               >
                 📝 紙注文として登録して納品書を作成
