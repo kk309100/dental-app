@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { romajiToKatakana, romajiAlt } from "@/lib/romaji"
 import { useRouter, useSearchParams } from "next/navigation"
 import { safeFrom } from "@/lib/back-to"
+import { clearScanList } from "@/lib/scan-list"
 import Link from "next/link"
 import { supabase, fetchAll } from "@/lib/supabase"
 import { fmtYen, parseDbDate } from "@/lib/invoice"
@@ -605,6 +606,7 @@ function NewOrderPage() {
   }
 
   async function finishSave(orderId: string, deliveryNumber: string, extraMsg = "", next = false) {
+    if (backTo === "/admin/scan") clearScanList()   // 注文にできたので、スキャンの読み取りリストは空にする
     const willDeduct = paperMode && status === "納品済み" && deductStock
     if (willDeduct) await deductStockForOrder(orderId, deliveryNumber)
     if (paperMode && backfill && status === "納品済み") {

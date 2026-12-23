@@ -12,6 +12,7 @@ import { applyProductSearch } from "@/lib/product-search"
 import { supabase } from "@/lib/supabase"
 import { playBeep } from "@/lib/beep"
 import { fmtYen } from "@/lib/invoice"
+import { SCAN_LIST_KEY } from "@/lib/scan-list"
 
 type Product = {
   id: string; name: string; product_code: string | null; barcode: string | null; manufacturer: string | null
@@ -69,6 +70,25 @@ export default function AdminScanPage() {
   const lastScan = useRef({ code: "", time: 0 })
 
   useEffect(() => () => { try { scannerRef.current?.stop() } catch { /* 停止済み */ } }, [])
+
+  // 前に読み取ったリストを戻す（在庫・棚番は、取り直して最新にする）。戻し終わるまで、保存はしない
+  const [restored, setRestored] = useState(false)
+  useEffect(() => {
+    let saved: Row[] = []
+    try { saved = JSON.parse(localStorage.getItem(SCAN_LIST_KEY) || "[]") } catch { /* 壊れていたら空 */ }
+    if (saved.length > 0) {
+      setRows(saved)
+      void supabase.from("products").select(COLS).in("id", saved.map(r => r.product.id)).then(({ data }) => {
+        const latest = new Map(((data as Product[]) || []).map(p => [p.id, p]))
+        setRows(prev => prev.map(r => ({ ...r, product: latest.get(r.product.id) || r.product })))
+      })
+    }
+    setRestored(true)
+  }, [])
+  useEffect(() => {
+    if (!restored) return
+    try { localStorage.setItem(SCAN_LIST_KEY, JSON.stringify(rows)) } catch { /* 保存が使えない端末 */ }
+  }, [rows, restored])
 
   function addProduct(p: Product) {
     setLast(p); setNotFound("")
@@ -215,7 +235,7 @@ export default function AdminScanPage() {
       <div>
         <div className="flex items-center justify-between mb-1">
           <h2 className="font-bold text-[14px]">読み取りリスト（{rows.length}種類・{total}個）</h2>
-          {rows.length > 0 && <button onClick={() => { setRows([]); setLast(null) }} className="text-xs text-gray-500 underline">全部消す</button>}
+          {rows.length > 0 && <button onClick={() => { if (confirm("読み取りリストを、すべて消しますか？")) { setRows([]); setLast(null) } }} className="text-xs text-gray-500 underline">全部消す</button>}
         </div>
         {rows.length === 0 ? (
           <p className="text-sm text-gray-400 py-4 text-center">まだ読み取っていません</p>
