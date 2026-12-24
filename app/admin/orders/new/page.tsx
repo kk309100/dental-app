@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { romajiToKatakana, romajiAlt } from "@/lib/romaji"
 import { useRouter, useSearchParams } from "next/navigation"
 import { safeFrom } from "@/lib/back-to"
+import { nextAutoCode } from "@/lib/product-code"
 import { clearScanList } from "@/lib/scan-list"
 import Link from "next/link"
 import { supabase, fetchAll } from "@/lib/supabase"
@@ -89,13 +90,6 @@ function NewOrderPage() {
       setSuppliers((data as { id: string; name: string }[]) || [])
     }
   }
-  async function nextAutoCode(skip = 0): Promise<string> {
-    // 自社コードは「9999＋6桁の連番」（数字だけ）。9999900000以降は別用途なので数えない
-    const { data } = await supabase.from("products").select("product_code").like("product_code", "9999%").lt("product_code", "9999900000").order("product_code", { ascending: false }).limit(50)
-    let max = 0
-    for (const p of data || []) { const m = String(p.product_code || "").match(/^9999(\d{6})$/); if (m) max = Math.max(max, Number(m[1])) }
-    return "9999" + String(max + 1 + skip).padStart(6, "0")
-  }
   const normName = (t: string) => searchKey(t).replace(/[\s・\-－ー()（）]/g, "")
   async function submitReg(force = false) {
     if (!reg) return
@@ -134,6 +128,8 @@ function NewOrderPage() {
       setReg(null)
       setRegDup(null)
       alert("商品として登録しました（コード: " + created.product_code + "）")
+    } catch (e) {
+      alert("商品の登録に失敗しました: " + (e as Error).message)
     } finally {
       setRegBusy(false)
     }

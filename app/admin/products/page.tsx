@@ -3,6 +3,7 @@
 import { romajiToKatakana } from "@/lib/romaji"
 import React, { useEffect, useMemo, useRef, useState } from "react"
 import { supabase, fetchAll, fetchInChunks } from "@/lib/supabase"
+import { nextAutoCode } from "@/lib/product-code"
 import { fmtYen } from "@/lib/invoice"
 import { parseCSV, toCSV, downloadCSV } from "@/lib/csv"
 import ProductPriceMatrix from "@/app/components/ProductPriceMatrix"
@@ -221,6 +222,13 @@ export default function AdminProductsPage() {
   }
 
   function closeEdit() { setEditProduct(null); setEditForm({}) }
+
+  async function fillAutoCode() {
+    try {
+      const code = await nextAutoCode()
+      setEditForm(f => ({ ...f, product_code: code }))
+    } catch (e) { alert("コードを作れませんでした: " + (e as Error).message) }
+  }
 
   async function saveEdit() {
     if (!editProduct) return
@@ -825,8 +833,13 @@ export default function AdminProductsPage() {
                   </div>
                   <div style={grid2}>
                     <EditField label="商品コード">
-                      <input value={editForm.product_code || ""} onChange={e => setEditForm({ ...editForm, product_code: e.target.value })}
-                        style={{ ...fieldStyle, fontFamily: "monospace" }} />
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <input value={editForm.product_code || ""} onChange={e => setEditForm({ ...editForm, product_code: e.target.value })}
+                          style={{ ...fieldStyle, fontFamily: "monospace", flex: 1, minWidth: 0 }} />
+                        {!editForm.product_code && (
+                          <button type="button" onClick={fillAutoCode} style={{ fontSize: 12, padding: "0 10px", border: "1px solid #d1d5db", borderRadius: 6, background: "#fff", whiteSpace: "nowrap" }}>自動で作る</button>
+                        )}
+                      </div>
                     </EditField>
                     <EditField label="JAN（バーコード）">
                       <input value={editForm.barcode || ""} onChange={e => setEditForm({ ...editForm, barcode: e.target.value.trim() })}
