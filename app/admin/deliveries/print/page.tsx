@@ -73,6 +73,7 @@ function BulkPrint() {
       })
       setBarcodeMap(bm)
       setBarcodeByName(bn)
+      if ((o.data as { price_pending?: boolean }[] || []).some(x => x.price_pending)) return
       printTimer = setTimeout(() => { if (!cancelled) window.print() }, 800)
     })
     return () => {
@@ -81,6 +82,7 @@ function BulkPrint() {
     }
   }, [ids.join(",")])
 
+  if (orders.some(o => (o as { price_pending?: boolean }).price_pending)) return <p style={{ padding: 40, textAlign: "center", fontWeight: 700 }}>価格が未確定の納品書が含まれています。<a href="/admin/deliveries" style={{ textDecoration: "underline" }}>納品書管理</a>で、価格を確定してから印刷してください。</p>
   const clinicBy = new Map(clinics.map(c => [c.id, c]))
   // バーコードをアイテムに付与
   // product_id → barcode → 商品名先頭の商品コード → 商品名全体 の順にフォールバック

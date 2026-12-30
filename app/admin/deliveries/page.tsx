@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import ClinicSelect from "@/app/components/ClinicSelect"
 import { romajiAlt } from "@/lib/romaji"
 import Link from "next/link"
+import { PendingPrices } from "@/app/admin/_components/PendingPrices"
 import { supabase, fetchAllData } from "@/lib/supabase"
 import { fmtYen } from "@/lib/invoice"
 import { downloadCSV, toCSV } from "@/lib/csv"
@@ -186,6 +187,8 @@ export default function DeliveriesPage() {
           </button>
         </div>
       </div>
+
+      <PendingPrices onConfirmed={() => fetchData()} />
 
       {/* フィルタ */}
       <div className="flex gap-1.5 items-center bg-gray-50 p-2 rounded-lg flex-wrap" style={{ border: "1px solid #e8eaed" }}>

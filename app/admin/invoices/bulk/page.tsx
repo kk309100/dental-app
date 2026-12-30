@@ -44,7 +44,7 @@ export default function BulkInvoicePage() {
     if (!opts?.silent) setLoading(true)
     const [c, o] = await Promise.all([
       supabase.from("clinics").select("id,name,corporate_name,closing_day").order("name").limit(50000),
-      fetchAllData("orders", "id,clinic_id,status,created_at,total_price,delivery_number,invoice_id"),
+      fetchAllData("orders", "id,clinic_id,status,created_at,total_price,delivery_number,invoice_id,price_pending"),
     ])
     setClinics(c.data || [])
     setOrders((o.data as Order[]) || [])
@@ -60,7 +60,7 @@ export default function BulkInvoicePage() {
         const ords = orders
           .filter((o) => o.clinic_id === c.id)
           .filter((o) => TARGET_STATUSES.includes(o.status))
-          .filter((o) => !o.invoice_id)
+          .filter((o) => !o.invoice_id && !(o as { price_pending?: boolean }).price_pending)
           .filter((o) => {
             const d = (o.created_at || "").slice(0, 10)
             return d >= period.from && d <= period.to

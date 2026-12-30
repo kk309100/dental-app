@@ -64,6 +64,8 @@ export default function DeliveryDetail({ params }: { params: Promise<{ orderId: 
   if (loading) return <p className="text-gray-400 text-center py-12">読み込み中…</p>
   if (!order) return <p className="text-red-600 text-center py-12">納品書が見つかりません</p>
 
+  if ((order as { price_pending?: boolean }).price_pending) return <p className="text-center py-12 font-bold">この納品書は、価格が未確定です。<Link href="/admin/deliveries" className="underline">納品書管理</Link>で、価格を確定してください。</p>
+
   // LOTが設定された item を作成（印刷用）
   const itemsWithLot = items.map(it => ({ ...it, lot_number: lotMap[it.id] || it.lot_number || null }))
 

@@ -9,6 +9,7 @@ import { cancelPoLineReceipt } from "@/lib/po-receipt"
 import { supabase, fetchAll, fetchAllData } from "@/lib/supabase"
 import { fmtYen, parseDbDate } from "@/lib/invoice"
 import Link from "next/link"
+import { BulkDeliveryBar } from "@/app/admin/_components/BulkDeliveryBar"
 import { buildLinkIndex, describePoLine } from "@/lib/po-line-link"
 import { PoLineLinkBadge } from "@/app/admin/_components/PoLineLinkBadge"
 
@@ -761,6 +762,7 @@ export default function ReceivingFromPoPage() {
           })}
         </div>
       )}
+      <BulkDeliveryBar refreshKey={results.length} />
     </div>
   )
 }

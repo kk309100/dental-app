@@ -92,7 +92,7 @@ export default function CreateInvoicePage() {
     setLoading(true)
     const [c, o] = await Promise.all([
       supabase.from("clinics").select("id,name,corporate_name,closing_day,clinic_code").order("name").limit(50000),
-      fetchAllData("orders", "id,clinic_id,status,created_at,total_price,delivery_number,invoice_id"),
+      fetchAllData("orders", "id,clinic_id,status,created_at,total_price,delivery_number,invoice_id,price_pending"),
     ])
     setClinics(c.data || [])
     setOrders((o.data as Order[]) || [])
@@ -115,7 +115,7 @@ export default function CreateInvoicePage() {
     return orders
       .filter((o) => o.clinic_id === clinicId)
       .filter((o) => TARGET_STATUSES.includes(o.status))
-      .filter((o) => !o.invoice_id)
+      .filter((o) => !o.invoice_id && !(o as { price_pending?: boolean }).price_pending)
       .filter((o) => {
         const d = (o.created_at || "").slice(0, 10)
         return d >= from && d <= to

@@ -4,6 +4,7 @@
 // 在庫への加算・仕入履歴・発注書の状態の更新は receivePoLine（lib/po-receipt）で行う。
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
+import { BulkDeliveryBar } from "@/app/admin/_components/BulkDeliveryBar"
 import { loadLinkIndex, describePoLine, type LinkIndex } from "@/lib/po-line-link"
 import { PoLineLinkBadge } from "@/app/admin/_components/PoLineLinkBadge"
 import { supabase, fetchAll } from "@/lib/supabase"
@@ -159,6 +160,7 @@ export default function EasyReceivingPage() {
       <p className="text-sm text-gray-400 pt-4">
         仕入の値段を直すとき・入荷の取消は <Link href="/admin/receiving-from-po" className="underline">くわしい入荷画面</Link>、発注書が無い品物や納品書のPDF読み込みは <Link href="/admin/receiving" className="underline">仕入の入力画面</Link> を使ってください。
       </p>
+      {!current && <BulkDeliveryBar refreshKey={done ? done.count : 0} />}
     </div>
   )
 }
