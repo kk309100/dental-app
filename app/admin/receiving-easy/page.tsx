@@ -4,13 +4,15 @@
 // 在庫への加算・仕入履歴・発注書の状態の更新は receivePoLine（lib/po-receipt）で行う。
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
+import { loadLinkIndex, describePoLine, type LinkIndex } from "@/lib/po-line-link"
+import { PoLineLinkBadge } from "@/app/admin/_components/PoLineLinkBadge"
 import { supabase, fetchAll } from "@/lib/supabase"
 import { receivePoLine } from "@/lib/po-receipt"
 import { allocateStockToWaitingOrders } from "@/lib/order-stock"
 import { parseDbDate } from "@/lib/invoice"
 
 type PO = { id: string; po_number: string | null; supplier_id: string | null; status: string; ordered_at: string | null }
-type Line = { id: string; purchase_order_id: string; product_id: string | null; product_name: string | null; quantity: number; received_quantity: number | null; note: string | null }
+type Line = { id: string; purchase_order_id: string; product_id: string | null; product_name: string | null; quantity: number; received_quantity: number | null; note: string | null; source_order_item_id?: string | null }
 
 const rest = (l: Line) => Math.max(0, Number(l.quantity) - Number(l.received_quantity || 0))
 const kata = (s: string) => String(s || "").normalize("NFKC").toLowerCase().replace(/[ぁ-ん]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60))
@@ -20,6 +22,7 @@ export default function EasyReceivingPage() {
   const [lines, setLines] = useState<Line[]>([])
   const [suppliers, setSuppliers] = useState<Map<string, string>>(new Map())
   const [loading, setLoading] = useState(true)
+  const [linkIndex, setLinkIndex] = useState<LinkIndex | null>(null)
   const [poId, setPoId] = useState("")
   const [qty, setQty] = useState<Map<string, number>>(new Map())   // 明細id → 今回届いた数（0 は届いていない）
   const [q, setQ] = useState("")
@@ -27,12 +30,14 @@ export default function EasyReceivingPage() {
   const [done, setDone] = useState<{ count: number; notes: string[]; errors: string[] } | null>(null)
 
   async function load() {
-    const [p, l, s] = await Promise.all([
+    const [p, l, s, links] = await Promise.all([
       supabase.from("purchase_orders").select("id,po_number,supplier_id,status,ordered_at").in("status", ["発注済", "発注済み", "部分入荷"]).order("ordered_at", { ascending: false }).limit(300),
-      fetchAll("purchase_order_items", "id,purchase_order_id,product_id,product_name,quantity,received_quantity,note"),
+      fetchAll("purchase_order_items", "id,purchase_order_id,product_id,product_name,quantity,received_quantity,note,source_order_item_id"),
       supabase.from("suppliers").select("id,name").limit(50000),
+      loadLinkIndex(),
     ])
     setPos((p.data as PO[]) || [])
+    setLinkIndex(links)
     setLines((l as Line[]) || [])
     setSuppliers(new Map((s.data || []).map((x: { id: string; name: string }) => [x.id, x.name])))
     setLoading(false)
@@ -126,16 +131,16 @@ export default function EasyReceivingPage() {
           <p className="text-base text-gray-600">届いていない商品は、チェックを外してください。数が少ないときは、数を直してください。</p>
           {current.lines.map(l => {
             const n = qty.get(l.id) || 0
-            const clinic = (l.note || "").match(/^\[(.+?)\]/)?.[1]
             return (
               <div key={l.id} className={"rounded-xl border-2 p-4 " + (n > 0 ? "border-emerald-500 bg-emerald-50" : "border-gray-200 bg-white")}>
                 <label className="flex items-start gap-3">
                   <input type="checkbox" checked={n > 0} onChange={() => setOne(l, n > 0 ? 0 : rest(l))} className="mt-1 w-7 h-7 shrink-0" />
                   <span>
                     <span className="block text-lg font-bold text-gray-900">{l.product_name}</span>
-                    <span className="block text-sm text-gray-500">{clinic ? `${clinic} の分　` : ""}注文した残り {rest(l)}個</span>
+                    <span className="block text-sm text-gray-500">注文した残り {rest(l)}個</span>
                   </span>
                 </label>
+                {linkIndex && <div className="mt-2 ml-10"><PoLineLinkBadge link={describePoLine(l, linkIndex)} /></div>}
                 <div className="flex items-center gap-3 mt-3 justify-end">
                   <span className="text-base">届いた数</span>
                   <button onClick={() => setOne(l, n - 1)} className="w-14 h-14 text-3xl font-bold rounded-lg border-2 border-gray-300 bg-white">−</button>

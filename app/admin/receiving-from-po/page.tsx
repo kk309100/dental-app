@@ -9,6 +9,8 @@ import { cancelPoLineReceipt } from "@/lib/po-receipt"
 import { supabase, fetchAll, fetchAllData } from "@/lib/supabase"
 import { fmtYen, parseDbDate } from "@/lib/invoice"
 import Link from "next/link"
+import { buildLinkIndex, describePoLine } from "@/lib/po-line-link"
+import { PoLineLinkBadge } from "@/app/admin/_components/PoLineLinkBadge"
 
 type PO = {
   id: string; po_number: string | null; supplier_id: string | null
@@ -17,7 +19,7 @@ type PO = {
 type POItem = {
   id: string; purchase_order_id: string; product_id: string | null
   product_name: string | null; quantity: number; unit_price: number
-  received_quantity: number | null; note: string | null
+  received_quantity: number | null; note: string | null; source_order_item_id?: string | null
 }
 type Supplier = { id: string; name: string }
 type Order    = { id: string; clinic_id: string; status: string; total_price: number; delivery_number: string | null }
@@ -38,7 +40,7 @@ export default function ReceivingFromPoPage() {
   const [products, setProducts]   = useState<{ id: string; stock: number | null; price: number | null }[]>([])
   const [clinics, setClinics]     = useState<Clinic[]>([])
   const [orders, setOrders]       = useState<Order[]>([])
-  const [orderItems, setOrderItems] = useState<{ order_id: string; product_id: string | null; quantity: number }[]>([])
+  const [orderItems, setOrderItems] = useState<{ id: string; order_id: string; product_id: string | null; quantity: number }[]>([])
 
   const [loading, setLoading]     = useState(true)
   const [receiving, setReceiving] = useState<Set<string>>(new Set())
@@ -86,11 +88,11 @@ export default function ReceivingFromPoPage() {
         .in("status", showReceived ? ["発注済", "部分入荷", "発注済み", "入荷済"] : ["発注済", "部分入荷", "発注済み"])
         .order("ordered_at", { ascending: false })
         .limit(showReceived ? 400 : 200),
-      fetchAll("purchase_order_items", "id,purchase_order_id,product_id,product_name,quantity,unit_price,received_quantity,note"),
+      fetchAll("purchase_order_items", "id,purchase_order_id,product_id,product_name,quantity,unit_price,received_quantity,note,source_order_item_id"),
       supabase.from("suppliers").select("id,name").limit(1000),
       fetchAll("products", "id,stock,price"),
       fetchAllData("orders", "id,clinic_id,status,total_price,delivery_number"),
-      fetchAll("order_items", "order_id,product_id,quantity"),
+      fetchAll("order_items", "id,order_id,product_id,quantity", q => q.order("id")),
       supabase.from("clinics").select("id,name").limit(1000),
     ])
     const fetchedItems = (pi as POItem[]) || []
@@ -99,7 +101,7 @@ export default function ReceivingFromPoPage() {
     setSuppliers((s.data as Supplier[]) || [])
     setProducts((pr as { id: string; stock: number | null; price: number | null }[]) || [])
     setOrders((o.data as Order[]) || [])
-    setOrderItems((oi as { order_id: string; product_id: string | null; quantity: number }[]) || [])
+    setOrderItems((oi as unknown as { id: string; order_id: string; product_id: string | null; quantity: number }[]) || [])
     setClinics((cl.data as Clinic[]) || [])
     if (!opts?.silent) {
       // 初期チェック: 未入荷残数がある商品を全選択（裏での再取得時はユーザーの選択状態を維持する）
@@ -115,6 +117,7 @@ export default function ReceivingFromPoPage() {
   const clinicById   = useMemo(() => new Map(clinics.map(c => [c.id, c])), [clinics])
   const stockById    = useMemo(() => new Map(products.map(p => [p.id, Number(p.stock || 0)])), [products])
   const listPriceById = useMemo(() => new Map(products.map(p => [p.id, p.price])), [products])
+  const linkIndex    = useMemo(() => buildLinkIndex(orders, orderItems, clinics), [orders, orderItems, clinics])
   const itemsByPo    = useMemo(() => {
     const m = new Map<string, POItem[]>()
     for (const it of poItems) {
@@ -591,12 +594,7 @@ export default function ReceivingFromPoPage() {
                               }} title={it.product_name || ""}>
                                 {it.product_name || "(商品名なし)"}
                               </div>
-                              {it.note && (
-                                <div style={{ fontSize: 11, color: "#9ca3af", marginTop: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{it.note}</div>
-                              )}
-                              {!it.note && it.product_id && (
-                                <div style={{ fontSize: 11, color: "#6b7280", marginTop: 1 }} title="医院の注文に紐づかない行です（在庫の補充など）">自社在庫分（医院の注文なし）</div>
-                              )}
+                              <div style={{ marginTop: 3 }}><PoLineLinkBadge link={describePoLine(it, linkIndex)} /></div>
                             </div>
 
                             {/* 発注数 */}
