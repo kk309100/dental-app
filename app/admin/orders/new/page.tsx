@@ -9,6 +9,7 @@ import { clearScanList } from "@/lib/scan-list"
 import Link from "next/link"
 import { supabase, fetchAll } from "@/lib/supabase"
 import { fmtYen, parseDbDate } from "@/lib/invoice"
+import { toast } from "@/lib/toast"
 import { fetchAllClinicPrices, makeClinicPriceMap, clinicPriceKey, bulkUpsertClinicPrices, defaultSellPrice, type ClinicPrice } from "@/lib/pricing"
 import ManagedBadge from "@/app/components/ManagedBadge"
 import { forceAddOrderItemToPool } from "@/lib/po-pool"
@@ -31,6 +32,7 @@ type ProductHistory = { product_id: string | null; product_name: string; last_pr
 const SALES_REP_KEY = "denthub:sales_rep"
 const RECENT_CLINIC_KEY = "denthub:recent_clinic"
 const DRAFT_KEY = "denthub:order_draft"
+const AUTO_PROCESS_KEY = "denthub:auto_process"
 
 // 半角・全角・カナ・ひらがな・大文字小文字を統一して検索可能にする
 function nfkc(s: string) { return String(s || "").normalize("NFKC").toLowerCase() }
@@ -457,6 +459,8 @@ function NewOrderPage() {
     return st.stock >= q ? q : Math.max(1, q - Math.max(0, st.stock))
   }
   const showArrange = !paperMode && autoProcess
+  // 「保存と同時に受注処理もする」は、前に選んだ状態を覚える
+  useEffect(() => { if (localStorage.getItem(AUTO_PROCESS_KEY) === "1") setAutoProcess(true) }, [])
 
   function updateRow(idx: number, patch: Partial<Row>) {
     setRows(prev => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
@@ -691,7 +695,10 @@ function NewOrderPage() {
       if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" })
       return
     }
-    alert(`注文を作成しました（${deliveryNumber}）${willDeduct ? "\n在庫を出庫処理しました。" : ""}${extraMsg}`)
+    const done = `注文を作成しました（${deliveryNumber}）${willDeduct ? "\n在庫を出庫処理しました。" : ""}${extraMsg}`
+    // 失敗の知らせが混じるときは、読み終わるまで残す。ふつうは、数秒で消える通知にして、次の工程へのボタンを付ける
+    if (/失敗|できません|ません。/.test(extraMsg)) alert(done)
+    else toast("✅ " + done, showArrange && rows.some(r => (r.product_name || r.product_id) && arrangeOf(r) === "order") ? { href: "/admin/purchase-orders/pool", label: "次へ：発注プール" } : undefined)
     if (paperMode && status === "納品済み") router.push(`/admin/deliveries/print?ids=${orderId}`)
     else router.push(backTo)
   }
@@ -852,7 +859,7 @@ function NewOrderPage() {
         </div>
         {!paperMode && status === "注文受付" && (
           <label className="flex items-center gap-1.5 text-xs text-gray-700">
-            <input type="checkbox" checked={autoProcess} onChange={e => setAutoProcess(e.target.checked)} />
+            <input type="checkbox" checked={autoProcess} onChange={e => { setAutoProcess(e.target.checked); localStorage.setItem(AUTO_PROCESS_KEY, e.target.checked ? "1" : "0") }} />
             <span className="font-bold">保存と同時に受注処理もする</span>
             <span className="text-gray-500">（準備中で保存し、「発注する」にした行を、発注プールに入れます。在庫の数字は、目安として表示します）</span>
           </label>

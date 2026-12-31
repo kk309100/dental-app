@@ -5,7 +5,7 @@ import Link from "next/link"
 import { loadDeliverable, makePendingSlips, type DeliverableClinic } from "@/lib/bulk-delivery"
 
 // 入荷の画面の下に出る「納品できる商品を納品書にする」ボタン。refreshKey が変わると、数え直す。
-export function BulkDeliveryBar({ refreshKey }: { refreshKey: number }) {
+export function BulkDeliveryBar({ refreshKey, onDone }: { refreshKey: number; onDone?: () => void }) {
   const [groups, setGroups] = useState<DeliverableClinic[]>([])
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<{ shipped: number; errors: string[] } | null>(null)
@@ -28,6 +28,7 @@ export function BulkDeliveryBar({ refreshKey }: { refreshKey: number }) {
     setDone(await makePendingSlips(latest))
     setGroups(await loadDeliverable())
     setBusy(false)
+    onDone?.()
   }
 
   if (groups.length === 0 && !done) return null

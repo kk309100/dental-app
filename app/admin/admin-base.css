@@ -253,3 +253,17 @@
     -webkit-text-stroke: 0.55px currentColor;
   }
 }
+
+/* 右下の丸いボタン（スキャン・注文アラート・修正メモ）が、保存などのボタンに重ならないように、小さくして右端に寄せる */
+.fab, .fab-scan { right: 4px !important; }
+.fab-scan { bottom: 164px !important; }
+.fab-alert { bottom: 120px !important; }
+.fab-fb { bottom: 76px !important; }
+.fab button, .fab-scan a { width: 36px !important; height: 36px !important; padding: 0 !important; justify-content: center; opacity: 0.85; position: relative; font-size: 16px !important; }
+.fab-label { display: none; }
+.fab button span:not(.fab-label) { position: absolute; top: -4px; right: -2px; }
+@media (max-width: 767px) {
+  .fab-scan { bottom: calc(64px + env(safe-area-inset-bottom) + 100px) !important; }
+  .fab-alert { bottom: calc(64px + env(safe-area-inset-bottom) + 56px) !important; }
+  .fab-fb { bottom: calc(64px + env(safe-area-inset-bottom) + 12px) !important; }
+}

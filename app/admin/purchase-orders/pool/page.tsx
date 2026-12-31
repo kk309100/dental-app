@@ -7,6 +7,7 @@
 //   このページで仕入先ごとに「発注確定」して発注書を発行する
 
 import { deletePoLogged } from "@/lib/po-delete-log"
+import { toast } from "@/lib/toast"
 import { useEffect, useMemo, useState } from "react"
 import { romajiAlt } from "@/lib/romaji"
 import Link from "next/link"
@@ -108,7 +109,7 @@ export default function POPoolPage() {
     const r = await confirmPoolPO(poId)
     setBusy(null)
     if (!r.ok) { alert("確定失敗: " + r.error); return }
-    alert(`✅ ${supplierName} への発注書を発行しました。`)
+    toast(`✅ ${supplierName} への発注書を発行しました。`, { href: "/admin/receiving-from-po", label: "次へ：入荷処理" })
     fetchData({ silent: true })
   }
 
@@ -133,7 +134,8 @@ export default function POPoolPage() {
       if (r.ok) success++; else fail++
     }
     setBusy(null)
-    alert(`完了: ${success}社 発行 / 失敗 ${fail}社`)
+    if (fail > 0) alert(`完了: ${success}社 発行 / 失敗 ${fail}社`)
+    else toast(`✅ ${success}社の発注書を発行しました。`, { href: "/admin/receiving-from-po", label: "次へ：入荷処理" })
     fetchData({ silent: true })
   }
 

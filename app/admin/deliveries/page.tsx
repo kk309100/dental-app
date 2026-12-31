@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import ClinicSelect from "@/app/components/ClinicSelect"
 import { romajiAlt } from "@/lib/romaji"
 import Link from "next/link"
+import { BulkDeliveryBar } from "@/app/admin/_components/BulkDeliveryBar"
 import { PendingPrices } from "@/app/admin/_components/PendingPrices"
 import { supabase, fetchAllData } from "@/lib/supabase"
 import { fmtYen } from "@/lib/invoice"
@@ -60,6 +61,7 @@ export default function DeliveriesPage() {
 
   useEffect(() => { fetchData(); loadReceipts().catch(() => {}) }, [])
 
+  const [bulkDone, setBulkDone] = useState(0)   // まとめて納品書を作ったら、数え直す
   async function fetchData() {
     setLoading(true)
     const [o, i, c] = await Promise.all([
@@ -188,7 +190,8 @@ export default function DeliveriesPage() {
         </div>
       </div>
 
-      <PendingPrices onConfirmed={() => fetchData()} />
+      <BulkDeliveryBar refreshKey={bulkDone} onDone={() => { setBulkDone(n => n + 1); fetchData() }} />
+      <PendingPrices key={bulkDone} onConfirmed={() => fetchData()} />
 
       {/* フィルタ */}
       <div className="flex gap-1.5 items-center bg-gray-50 p-2 rounded-lg flex-wrap" style={{ border: "1px solid #e8eaed" }}>
