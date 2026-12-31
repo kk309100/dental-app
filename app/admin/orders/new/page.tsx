@@ -37,13 +37,20 @@ function nfkc(s: string) { return String(s || "").normalize("NFKC").toLowerCase(
 function kata(s: string) { return s.replace(/[ぁ-ん]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60)) }
 function searchKey(s: string) { return kata(nfkc(s)) }
 
-function NumInput({ value, onChange, className, step }: { value: number; onChange: (n: number) => void; className?: string; step?: number }) {
+// Enter で次の入力へ移るための目印（data-f）。画面に出ている方（PC かスマホ）にだけ移る
+function focusField(field: "name" | "qty" | "price", row: number) {
+  const el = Array.from(document.querySelectorAll<HTMLInputElement>(`input[data-f="${field}-${row}"]`)).find(x => x.offsetParent !== null)
+  el?.focus()
+}
+
+function NumInput({ value, onChange, className, step, field, onEnter }: { value: number; onChange: (n: number) => void; className?: string; step?: number; field?: string; onEnter?: () => void }) {
   const [text, setText] = useState(String(value ?? 0))
   const focused = useRef(false)
   useEffect(() => { if (!focused.current && Number(text) !== Number(value ?? 0)) setText(String(value ?? 0)) }, [value])   // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <input type="text" inputMode="decimal" autoComplete="off" value={text} className={className}
-      onKeyDown={e => { if (step && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); const n = Math.max(0, Number(value || 0) + (e.key === "ArrowUp" ? step : -step)); setText(String(n)); onChange(n) } }}
+      data-f={field}
+      onKeyDown={e => { if (onEnter && e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter() } if (step && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); const n = Math.max(0, Number(value || 0) + (e.key === "ArrowUp" ? step : -step)); setText(String(n)); onChange(n) } }}
       onFocus={e => { focused.current = true; e.target.select() }}
       onBlur={() => { focused.current = false; setText(String(value ?? 0)) }}
       onChange={e => {
@@ -398,6 +405,15 @@ function NewOrderPage() {
     () => [...searchResults].sort((a, b) => Number(isManaged(b)) - Number(isManaged(a))),
     [searchResults])
 
+  function chooseClinic(c: Clinic) {
+    setClinicId(c.id)
+    setClinicQuery(c.name)
+    setShowClinicPicker(false)
+    setClinicSearchInPicker("")
+    localStorage.setItem(RECENT_CLINIC_KEY, c.id)
+    setTimeout(() => focusField("name", 0), 0)
+  }
+
   function pickClinic(name: string) {
     setClinicQuery(name)
     const c = clinicByName.get(name)
@@ -446,26 +462,67 @@ function NewOrderPage() {
     setRows(prev => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
   }
 
-  function InlineProductSuggestions({ idx }: { idx: number }) {
+  // この医院の、商品ごとの前回の単価（価格の記憶が無い商品に使う）
+  const lastPriceById = useMemo(() => new Map(productHistory.filter(h => h.product_id && h.last_price > 0).map(h => [h.product_id!, h.last_price])), [productHistory])
+  const rememberedPrice = (productId: string) => clinicPriceMap.get(clinicPriceKey(clinicId, productId)) ?? lastPriceById.get(productId)
+
+  // 候補は、この医院が前に注文した商品を先に出す
+  const orderedIds = useMemo(() => new Set(productHistory.map(h => h.product_id).filter(Boolean)), [productHistory])
+  const suggestions = useMemo(() => [...filteredProducts].sort((a, b) => Number(orderedIds.has(b.id)) - Number(orderedIds.has(a.id))), [filteredProducts, orderedIds])
+  const [activeSuggestion, setActiveSuggestion] = useState(0)
+  useEffect(() => { setActiveSuggestion(0) }, [suggestions, inlineOpenIdx])
+
+  function chooseSuggestion(idx: number, p: Product) {
+    pickProduct(idx, p)
+    setInlineOpenIdx(null)
+    setTimeout(() => focusField("qty", idx), 0)
+  }
+
+  function onNameKey(e: React.KeyboardEvent<HTMLInputElement>, idx: number) {
+    if (e.key === "F4") { e.preventDefault(); setShowProductPicker(idx); setProductSearch(rows[idx].product_name); return }
+    if (e.nativeEvent.isComposing) return   // 日本語変換の確定の Enter は、選択にしない
+    const open = inlineOpenIdx === idx && suggestions.length > 0
+    if (open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault()
+      const n = Math.min(suggestions.length - 1, Math.max(0, activeSuggestion + (e.key === "ArrowDown" ? 1 : -1)))
+      setActiveSuggestion(n)
+      document.getElementById(`sg-${idx}-${n}`)?.scrollIntoView({ block: "nearest" })
+      return
+    }
+    if (e.key === "Enter") {
+      e.preventDefault()
+      if (open && rows[idx].product_name.trim() && !rows[idx].product_id) chooseSuggestion(idx, suggestions[activeSuggestion] || suggestions[0])
+      else if (rows[idx].product_name.trim()) focusField("qty", idx)
+    }
+    if (e.key === "Escape") setInlineOpenIdx(null)
+  }
+
+  function nextRow(idx: number) {
+    if (idx === rows.length - 1) addRow()
+    setTimeout(() => focusField("name", idx + 1), 0)
+  }
+
+  function renderSuggestions(idx: number) {
     if (inlineOpenIdx !== idx) return null
     return (
       <div
         className="absolute left-0 right-0 z-30 bg-white border border-gray-200 rounded shadow-lg"
-        style={{ top: "100%", marginTop: 2, maxHeight: 260, overflowY: "auto" }}
+        style={{ top: "100%", marginTop: 2, maxHeight: 380, overflowY: "auto" }}
       >
-        {filteredProducts.length === 0 ? (
+        {suggestions.length === 0 ? (
           <div className="px-3 py-2 text-xs text-gray-400">該当商品なし（手入力として登録されます）</div>
         ) : (
-          filteredProducts.map(p => (
+          suggestions.map((p, n) => (
             <button
               key={p.id}
+              id={`sg-${idx}-${n}`}
               type="button"
               onMouseDown={e => e.preventDefault()}
-              onClick={() => { pickProduct(idx, p); setInlineOpenIdx(null) }}
-              className="w-full text-left px-3 py-2 text-xs hover:bg-gray-50 border-b border-gray-50 last:border-b-0 block"
+              onClick={() => chooseSuggestion(idx, p)}
+              className={"w-full text-left px-3 py-1.5 text-xs hover:bg-blue-50 border-b border-gray-50 last:border-b-0 block " + (n === activeSuggestion ? "bg-blue-50" : "")}
             >
-              <div className="text-sm text-gray-900">{p.name}<ManagedBadge location={p.location} /></div>
-              <div className="text-gray-400 mt-0.5">
+              <div className="text-sm text-gray-900">{p.name}<ManagedBadge location={p.location} />{orderedIds.has(p.id) && <span className="ml-1 text-[11px] text-blue-600 font-bold">注文あり</span>}</div>
+              <div className="text-gray-400">
                 {p.product_code && <span className="mr-2">#{p.product_code}</span>}
                 {p.manufacturer && <span className="mr-2">{p.manufacturer}</span>}
                 {p.category && <span>{p.category}</span>}
@@ -489,19 +546,19 @@ function NewOrderPage() {
         if (!p) return r
         const untouched = Number(r.price) === 0 || Number(r.price) === Number(p.price || 0)
         if (!untouched) return r
-        const np = defaultSellPrice(clinic, p, clinicPriceMap.get(clinicPriceKey(clinicId, p.id)))
+        const np = defaultSellPrice(clinic, p, rememberedPrice(p.id))
         if (np === Number(r.price)) return r
         changed = true
         return { ...r, price: np }
       })
       return changed ? next : prev
     })
-  }, [clinicId, clinics, clinicPriceMap, products])
+  }, [clinicId, clinics, clinicPriceMap, lastPriceById, products])
 
   function pickProduct(idx: number, p: Product) {
     // ★ 医院別単価マスタから優先取得 → 無ければ商品標準価格
-    const clinicPrice = clinicId ? clinicPriceMap.get(clinicPriceKey(clinicId, p.id)) : undefined
-    // その医院の記憶された価格 → 医院の「価格の決め方」による計算 → 定価、の順
+    const clinicPrice = clinicId ? rememberedPrice(p.id) : undefined
+    // その医院の記憶された価格・前回の単価 → 医院の「価格の決め方」による計算 → 定価、の順
     const finalPrice = defaultSellPrice(clinics.find(c => c.id === clinicId), p, clinicPrice)
     updateRow(idx, {
       product_id: p.id,
@@ -743,7 +800,7 @@ function NewOrderPage() {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 pb-40">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <h1 style={{ fontSize: 20, fontWeight: 800, color: "#111827" }}>
           新規注文
@@ -902,7 +959,7 @@ function NewOrderPage() {
       </div>
 
       {/* 商品行: PC table / モバイル card */}
-      <div className="bg-white rounded-lg overflow-hidden" style={{ border: "1px solid #e8eaed" }}>
+      <div className="bg-white rounded-lg" style={{ border: "1px solid #e8eaed" }}>
         {/* PC: テーブル */}
         <table className="w-full text-sm hidden sm:table">
           <thead className="bg-gray-50">
@@ -927,7 +984,8 @@ function NewOrderPage() {
                       onChange={e => { updateRow(idx, { product_name: e.target.value, product_id: (r.product_id && products.find(p => p.id === r.product_id)?.stock_managed === false) ? r.product_id : null }); setProductSearch(e.target.value); setInlineOpenIdx(idx) }}
                       onFocus={() => { setProductSearch(r.product_name); setInlineOpenIdx(idx) }}
                       onBlur={() => setTimeout(() => setInlineOpenIdx(o => (o === idx ? null : o)), 150)}
-                      onKeyDown={e => { if (e.key === "F4") { e.preventDefault(); setShowProductPicker(idx); setProductSearch(r.product_name) } }}
+                      data-f={`name-${idx}`}
+                      onKeyDown={e => onNameKey(e, idx)}
                       placeholder="商品名・コード・メーカーで検索 or 手入力（F4で商品マスタ検索）"
                       className="flex-1 px-2 py-1 border border-gray-200 rounded text-sm"
                     />
@@ -943,7 +1001,7 @@ function NewOrderPage() {
                   {!r.product_id && r.product_name.trim() && (
                     <button type="button" onClick={() => openReg(idx)} className="mt-0.5 text-[11px] text-blue-600 hover:underline" title="コードのない商品を、商品マスタに登録します（コードは自動で付きます）">＋ 商品として登録する（コード自動）</button>
                   )}
-                  <InlineProductSuggestions idx={idx} />
+                  {renderSuggestions(idx)}
                   <div className="flex gap-1 mt-1">
                     <input value={r.lot || ""} onChange={e => updateRow(idx, { lot: e.target.value })}
                       placeholder="LOT番号"
@@ -957,7 +1015,7 @@ function NewOrderPage() {
                   <div className="flex items-stretch gap-0.5">
                     <button type="button" tabIndex={-1} onClick={() => updateRow(idx, { quantity: Math.max(0, Number(r.quantity || 0) - 1) })}
                       className="px-1.5 border border-gray-200 rounded bg-white text-gray-600 hover:bg-gray-100 font-bold" title="1つ減らす">−</button>
-                    <NumInput value={r.quantity} step={1}
+                    <NumInput value={r.quantity} step={1} field={`qty-${idx}`} onEnter={() => focusField("price", idx)}
                       onChange={n => updateRow(idx, { quantity: n })}
                       className="w-full min-w-0 px-1 py-1 border border-gray-200 rounded text-sm text-center" />
                     <button type="button" tabIndex={-1} onClick={() => updateRow(idx, { quantity: Number(r.quantity || 0) + 1 })}
@@ -965,7 +1023,7 @@ function NewOrderPage() {
                   </div>
                 </td>
                 <td className="px-2 py-1">
-                  <NumInput value={r.price}
+                  <NumInput value={r.price} field={`price-${idx}`} onEnter={() => nextRow(idx)}
                     onChange={n => updateRow(idx, { price: n })}
                     className="w-full px-2 py-1 border border-gray-200 rounded text-sm text-right" />
                 </td>
@@ -1029,7 +1087,8 @@ function NewOrderPage() {
                   onChange={e => { updateRow(idx, { product_name: e.target.value, product_id: (r.product_id && products.find(p => p.id === r.product_id)?.stock_managed === false) ? r.product_id : null }); setProductSearch(e.target.value); setInlineOpenIdx(idx) }}
                   onFocus={() => { setProductSearch(r.product_name); setInlineOpenIdx(idx) }}
                   onBlur={() => setTimeout(() => setInlineOpenIdx(o => (o === idx ? null : o)), 150)}
-                  onKeyDown={e => { if (e.key === "F4") { e.preventDefault(); setShowProductPicker(idx); setProductSearch(r.product_name) } }}
+                  data-f={`name-${idx}`}
+                      onKeyDown={e => onNameKey(e, idx)}
                   placeholder="商品名・コード・メーカーで検索"
                   className="flex-1 px-3 py-2 border border-gray-200 rounded text-base"
                 />
@@ -1037,7 +1096,7 @@ function NewOrderPage() {
                   onClick={() => { setShowProductPicker(idx); setProductSearch("") }}
                   className="px-3 py-2 text-base bg-gray-100 hover:bg-gray-200 rounded"
                 >🔍</button>
-                <InlineProductSuggestions idx={idx} />
+                {renderSuggestions(idx)}
               </div>
               {r.product_id && productById.get(r.product_id)?.manufacturer && (
                 <p className="text-xs text-gray-400 -mt-1">［{productById.get(r.product_id)!.manufacturer}］</p>
@@ -1310,7 +1369,8 @@ function NewOrderPage() {
             >
               <div className="p-3 border-b border-gray-100">
                 <h3 className="text-sm font-bold mb-2">🏥 医院を選択</h3>
-                <input lang="ja"
+                <input lang="ja" autoFocus
+                  onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing && k && filteredClinics.length > 0) { e.preventDefault(); chooseClinic(filteredClinics[0]) } }}
                   value={clinicSearchInPicker}
                   onChange={e => setClinicSearchInPicker(e.target.value)}
                   placeholder="医院名・医院コード・法人名で検索（カナ/半角全角OK）"
@@ -1325,13 +1385,7 @@ function NewOrderPage() {
                   filteredClinics.map(c => (
                     <button
                       key={c.id}
-                      onClick={() => {
-                        setClinicId(c.id)
-                        setClinicQuery(c.name)
-                        setShowClinicPicker(false)
-                        setClinicSearchInPicker("")
-                        if (typeof window !== "undefined") localStorage.setItem(RECENT_CLINIC_KEY, c.id)
-                      }}
+                      onClick={() => chooseClinic(c)}
                       className={"w-full text-left px-3 py-3 sm:py-2 hover:bg-blue-50 border-b border-gray-100 " + (clinicId === c.id ? "bg-blue-100" : "")}
                     >
                       <p className="text-sm font-bold text-gray-900">{c.name}{c.clinic_code && <span className="text-xs font-normal text-gray-400 ml-1">#{c.clinic_code}</span>}</p>
