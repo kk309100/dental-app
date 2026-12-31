@@ -2,6 +2,7 @@
 
 import { deletePoLogged, linkedOrderWarning } from "@/lib/po-delete-log"
 import { logOp } from "@/lib/op-log"
+import { toast } from "@/lib/toast"
 import { rememberDefaultSupplier } from "@/lib/po-pool"
 import { use, useEffect, useState } from "react"
 import { cancelPoLineReceipt, receiveAllPoRemaining, countPoRemaining } from "@/lib/po-receipt"
@@ -181,6 +182,7 @@ export default function POPage({ params }: { params: Promise<{ poId: string }> }
     const { error } = await supabase.from("purchase_orders").update({ status }).eq("id", po.id)
     if (error) { alert("更新失敗: " + error.message); return }
     await logOp("発注書の状態を変更", { entity: "purchase_order", id: po.id, detail: { po_number: po.po_number, from: po.status, to: status } })
+    if (status === "発注済") toast("✅ 発注済みにしました。", { href: "/admin/receiving-from-po", label: "次へ：入荷処理" })
     fetchData({ silent: true })
   }
 

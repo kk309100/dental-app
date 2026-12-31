@@ -412,7 +412,7 @@ export default function ReceivingFromPoPage() {
                     }}>
                       <span style={{ fontWeight: 700 }}>{o.clinicName}</span>
                       <span style={{ color: "#6b7280", fontSize: 12 }}>{o.deliveryNumber}</span>
-                      <span style={{ marginLeft: "auto", fontWeight: 700 }}>{fmtYen(o.totalPrice)}</span>
+                      <span style={{ marginLeft: "auto", fontWeight: 700 }}>{o.totalPrice > 0 ? fmtYen(o.totalPrice) : <span style={{ color: "#b45309" }}>価格未確定</span>}</span>
                     </div>
                   ))}
                   <div style={{ marginTop: 8, display: "flex", gap: 8, flexWrap: "wrap" }}>
