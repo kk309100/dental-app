@@ -14,6 +14,7 @@ export function PendingPrices({ onConfirmed }: { onConfirmed: () => void }) {
   const [orders, setOrders] = useState<Order[]>([])
   const [items, setItems] = useState<Item[]>([])
   const [names, setNames] = useState<Map<string, string>>(new Map())
+  const [costs, setCosts] = useState<Map<string, number>>(new Map())   // 商品の仕入れ値（入荷のたびに更新される原価）
   const [open, setOpen] = useState("")
   const [busy, setBusy] = useState(false)
 
@@ -24,6 +25,9 @@ export function PendingPrices({ onConfirmed }: { onConfirmed: () => void }) {
       fetchInChunks("order_items", "id,order_id,product_id,product_name,quantity,price,sort_no", "order_id", o.map(x => x.id)),
       fetchAll("clinics", "id,name", q => q.order("id")),
     ])
+    const productIds = Array.from(new Set((i.data as unknown as Item[]).map(x => x.product_id).filter(Boolean) as string[]))
+    const p = productIds.length ? await fetchInChunks("products", "id,cost", "id", productIds) : { data: [] }
+    setCosts(new Map((p.data as unknown as { id: string; cost: number | null }[]).map(x => [x.id, Number(x.cost || 0)])))
     setOrders(o)
     setItems(sortByInputOrder(i.data as unknown as Item[]))
     setNames(new Map((c as unknown as { id: string; name: string }[]).map(x => [x.id, x.name])))
@@ -84,16 +88,23 @@ export function PendingPrices({ onConfirmed }: { onConfirmed: () => void }) {
             </button>
             {open === cid && (
               <div className="border-t border-amber-200 px-3 py-2 space-y-2">
-                {lines.map(i => (
+                {lines.map(i => {
+                  const cost = i.product_id ? costs.get(i.product_id) || 0 : 0
+                  const price = Number(i.price || 0)
+                  const rate = price > 0 && cost > 0 ? Math.round((price - cost) / price * 1000) / 10 : null
+                  return (
                   <div key={i.id} className="flex items-center gap-2 flex-wrap">
                     <span className="flex-1 min-w-[180px] text-sm font-bold">{i.product_name}　×{i.quantity}</span>
+                    <span className="text-sm text-gray-600 tabular-nums">仕入 {cost > 0 ? fmtYen(cost) : "—"}</span>
                     <span className="text-xs text-gray-500">単価</span>
                     <input type="number" inputMode="numeric" min={0} defaultValue={Number(i.price || 0)}
                       onBlur={e => savePrice(cid, i, Number(e.target.value))}
                       className={"w-28 rounded border px-2 py-1 text-right " + (Number(i.price) ? "border-gray-300" : "border-red-400 bg-yellow-100")} />
                     <span className="w-24 text-right text-sm tabular-nums">{fmtYen(Number(i.price || 0) * Number(i.quantity || 0))}</span>
+                    <span className={"w-20 text-right text-xs tabular-nums " + (rate !== null && rate < 0 ? "text-red-600 font-bold" : "text-gray-500")}>{rate === null ? "" : `粗利 ${rate}%`}</span>
                   </div>
-                ))}
+                  )
+                })}
                 <button onClick={() => confirmClinic(cid)} disabled={busy} className="w-full rounded-lg bg-emerald-600 text-white font-bold py-2.5 disabled:bg-gray-300">
                   {busy ? "処理中…" : "✓ 価格を確定して印刷"}
                 </button>
