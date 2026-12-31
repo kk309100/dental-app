@@ -14,6 +14,8 @@ import Link from "next/link"
 import { fmtYen, parseDbDate } from "@/lib/invoice"
 import { GroupViewTabs, useGroupView, type GroupableRow } from "@/app/components/GroupViewTabs"
 import ManagedBadge from "@/app/components/ManagedBadge"
+import InlineNumber from "@/app/admin/_components/InlineNumber"
+import { bulkUpsertClinicPrices } from "@/lib/pricing"
 import { toCSV, downloadCSV } from "@/lib/csv"
 import { rememberDefaultSupplier } from "@/lib/po-pool"
 import { remainingNeed, releaseOrderStock } from "@/lib/order-stock"
@@ -30,7 +32,7 @@ export default function AdminOrdersPageWrapper() {
 }
 
 type Order = { id: string; clinic_id: string; status: string; created_at: string; total_price: number; delivery_number: string | null; invoice_id: string | null; source?: string | null; note?: string | null }
-type OrderItem = { id: string; order_id: string; product_id: string | null; product_name: string | null; quantity: number; price: number; delivered_quantity?: number | null; note?: string | null; lot_number?: string | null }
+type OrderItem = { id: string; order_id: string; product_id: string | null; product_name: string | null; quantity: number; price: number; delivered_quantity?: number | null; note?: string | null; lot_number?: string | null; stock_deducted?: number | null; purchase_order_item_id?: string | null }
 type Clinic = { id: string; name: string; corporate_name?: string | null; badge_label?: string | null }
 type Product = { id: string; name: string; stock: number | null; stock_managed?: boolean | null; cost: number | null; price: number | null; manufacturer?: string | null; product_code?: string | null; location?: string | null }
 type POItem = { purchase_order_id: string; product_id: string | null; quantity: number; received_quantity: number | null; note?: string | null; source_order_item_id?: string | null }
@@ -194,6 +196,38 @@ function AdminOrdersPage() {
   }, [orders, itemsByOrder, productById])
 
   // 各注文の在庫充足判定
+  // ─── 一覧で、数量・単価を直す ───
+  // 数量を直せるのは、在庫・発注書・入荷に、まだ影響していない行だけ。それ以外は「編」の画面で直す（在庫と発注書も合わせて直すため）
+  function canEditQty(o: Order, it: OrderItem) {
+    if (o.invoice_id || !["注文受付", "確認中"].includes(o.status)) return false   // 受注処理が済んだ注文は、在庫の確保し直しが要るので、ここでは直さない
+    if (Number(it.delivered_quantity || 0) > 0 || Number(it.stock_deducted || 0) > 0 || it.purchase_order_item_id) return false
+    const tag = `明細${it.id.slice(0, 8)}`
+    return !poItems.some(p => p.source_order_item_id === it.id || (p.note || "").includes(tag))
+  }
+  // 単価は、請求書に入る前なら直せる（在庫と発注書には影響しない）
+  const canEditPrice = (o: Order) => !o.invoice_id && !["キャンセル", "取消"].includes(o.status)
+
+  async function saveLine(o: Order, it: OrderItem, patch: { quantity?: number; price?: number }): Promise<boolean> {
+    // 画面を開いたあとに、ほかで請求・納品された注文は、直さない
+    const { data: now, error: ne } = await supabase.from("orders").select("status,invoice_id").eq("id", o.id).single()
+    if (ne || !now || now.invoice_id || (patch.quantity !== undefined && now.status !== o.status)) {
+      alert("この注文は、ほかで状態が変わりました。読み込み直します。")
+      await fetchData({ silent: true })
+      return false
+    }
+    const { error } = await supabase.from("order_items").update(patch).eq("id", it.id)
+    if (error) { alert("保存できませんでした: " + error.message); return false }
+    const { data: all, error: ae } = await supabase.from("order_items").select("quantity,price").eq("order_id", o.id)
+    const total = (all || []).reduce((sum, x) => sum + Number(x.price || 0) * Number(x.quantity || 0), 0)
+    const { error: oe } = ae ? { error: ae } : await supabase.from("orders").update({ total_price: total }).eq("id", o.id)
+    if (oe) alert("明細は保存しましたが、合計を直せませんでした。「編」の画面で保存し直してください: " + oe.message)
+    if (patch.price !== undefined) await bulkUpsertClinicPrices(o.clinic_id, [{ product_id: it.product_id, price: patch.price }])
+    await logOp("注文の数量・単価を一覧で変更", { entity: "order", id: o.id, detail: { item: it.product_name, before: { qty: it.quantity, price: it.price }, after: patch } })
+    setOrderItems(prev => prev.map(x => x.id === it.id ? { ...x, ...patch } : x))
+    if (!oe) setOrders(prev => prev.map(x => x.id === o.id ? { ...x, total_price: total } : x))
+    return true
+  }
+
   function stockState(orderId: string): { ok: number; short: number; total: number; shortItems: OrderItem[] } {
     const items = itemsByOrder.get(orderId) || []
     let ok = 0, short = 0
@@ -1478,10 +1512,10 @@ function AdminOrdersPage() {
                                                 </span>
                                               </td>
                                               <td className="px-1 py-0.5 whitespace-nowrap">{it.product_name || "(不明)"}{it.lot_number && <span className="ml-1 text-sky-700">LOT:{it.lot_number}</span>}{it.note && <span className="ml-1 text-amber-700">※{it.note}</span>}{p?.manufacturer && <span className="text-gray-400 ml-1">［{p.manufacturer}］</span>}<ManagedBadge location={p?.location} />{flowTag(it, o.status)}</td>
-                                              <td className="px-1 py-0.5 text-right tabular-nums">{qty}</td>
+                                              <td className="px-1 py-0.5 text-right tabular-nums">{canEditQty(o, it) ? <InlineNumber label="数量" value={qty} min={1} onSave={v => saveLine(o, it, { quantity: v })} /> : qty}</td>
                                               <td className="px-1 py-0.5 text-right tabular-nums text-gray-500">{fmtYen(cost)}</td>
                                               <td className="px-1 py-0.5 text-right tabular-nums text-gray-500">{fmtYen(listPrice)}</td>
-                                              <td className="px-1 py-0.5 text-right tabular-nums font-bold">{fmtYen(sellPrice)}</td>
+                                              <td className="px-1 py-0.5 text-right tabular-nums font-bold">{canEditPrice(o) ? <InlineNumber label="販売価格" value={sellPrice} min={0} onSave={v => saveLine(o, it, { price: v })} /> : fmtYen(sellPrice)}</td>
                                               <td className={"px-1 py-0.5 text-right tabular-nums " + (gross >= 0 ? "text-gray-700" : "text-red-600 font-bold")}>{fmtYen(gross)}</td>
                                               <td className={"px-1 py-0.5 text-right tabular-nums " + (grossRate < 20 && cost > 0 ? "text-red-600 font-bold" : "text-gray-500")}>{cost > 0 ? `${grossRate}%` : "—"}</td>
                                               <td className="px-1 py-0.5 text-right tabular-nums font-bold">{fmtYen(lineSubtotal)}</td>
@@ -1719,10 +1753,10 @@ function AdminOrdersPage() {
                                       </span>
                                     </td>
                                     <td className="px-1 py-0.5 whitespace-nowrap">{it.product_name || "(不明)"}{it.lot_number && <span className="ml-1 text-sky-700">LOT:{it.lot_number}</span>}{it.note && <span className="ml-1 text-amber-700">※{it.note}</span>}{p?.manufacturer && <span className="text-gray-400 ml-1">［{p.manufacturer}］</span>}<ManagedBadge location={p?.location} />{flowTag(it, o.status)}</td>
-                                    <td className="px-1 py-0.5 text-right tabular-nums">{qty}</td>
+                                    <td className="px-1 py-0.5 text-right tabular-nums">{canEditQty(o, it) ? <InlineNumber label="数量" value={qty} min={1} onSave={v => saveLine(o, it, { quantity: v })} /> : qty}</td>
                                     <td className="px-1 py-0.5 text-right tabular-nums text-gray-500">{fmtYen(cost)}</td>
                                     <td className="px-1 py-0.5 text-right tabular-nums text-gray-500">{fmtYen(listPrice)}</td>
-                                    <td className="px-1 py-0.5 text-right tabular-nums font-bold">{fmtYen(sellPrice)}</td>
+                                    <td className="px-1 py-0.5 text-right tabular-nums font-bold">{canEditPrice(o) ? <InlineNumber label="販売価格" value={sellPrice} min={0} onSave={v => saveLine(o, it, { price: v })} /> : fmtYen(sellPrice)}</td>
                                     <td className={"px-1 py-0.5 text-right tabular-nums " + (gross >= 0 ? "text-gray-700" : "text-red-600 font-bold")}>{fmtYen(gross)}</td>
                                     <td className={"px-1 py-0.5 text-right tabular-nums " + (grossRate < 20 && cost > 0 ? "text-red-600 font-bold" : "text-gray-500")}>{cost > 0 ? `${grossRate}%` : "—"}</td>
                                     <td className="px-1 py-0.5 text-right tabular-nums font-bold">{fmtYen(lineSubtotal)}</td>
