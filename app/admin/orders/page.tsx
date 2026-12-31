@@ -354,10 +354,27 @@ function AdminOrdersPage() {
     if (!o) return false
     return (itemsByOrder.get(orderId) || []).some(it => flowOf(it, o.status).flags.length > 0)
   }
-  function flowTag(it: OrderItem, orderStatus: string) {
-    const f = flowOf(it, orderStatus)
+  // この商品が、いまどの工程にあるか（次に開く画面へのリンク付き）
+  function placeOf(it: OrderItem, o: Order): { label: string; href?: string; color: string } | null {
+    if (["キャンセル", "取消"].includes(o.status)) return null
+    if (["納品済み", "納品済"].includes(o.status)) return { label: "納品書を作成済み", href: "/admin/deliveries", color: "bg-emerald-50 text-emerald-700 border-emerald-200" }
+    const managed = productById.get(it.product_id || "")?.stock_managed !== false
+    const stock = it.product_id ? Number(productById.get(it.product_id)?.stock || 0) : 0
+    if (it.product_id && managed && stock >= remainingNeed(it)) return { label: "在庫あり → 納品書を作る", href: `/admin/delivery-easy?clinic=${o.clinic_id}`, color: "bg-blue-600 text-white border-blue-600" }
+    const tag = `明細${it.id.slice(0, 8)}`
+    const statuses = poItems.filter(p => p.source_order_item_id === it.id || (p.note || "").includes(tag)).map(p => poHeads.find(h => h.id === p.purchase_order_id)?.status || "")
+    if (statuses.some(x => x === "発注済" || x === "部分入荷")) return { label: "入荷待ち → 入荷処理", href: "/admin/receiving-from-po", color: "bg-amber-100 text-amber-800 border-amber-300" }
+    if (statuses.some(x => x === "下書き" || x === "未送付")) return { label: "発注プール → 発注確定", href: "/admin/purchase-orders/pool", color: "bg-orange-100 text-orange-800 border-orange-300" }
+    if (!it.product_id || !managed) return null   // 手入力の行・在庫管理しない商品は、在庫では判断できない
+    return { label: "在庫不足・未発注", color: "bg-red-50 text-red-700 border-red-200" }
+  }
+  function flowTag(it: OrderItem, o: Order) {
+    const f = flowOf(it, o.status)
+    const place = placeOf(it, o)
+    const badge = place && <span className={"inline-block mr-1 px-1.5 py-0.5 rounded border text-[11px] font-bold " + place.color}>{place.label}</span>
     return (
-      <div className="text-[10px] text-gray-400 leading-tight">
+      <div className="text-[10px] text-gray-400 leading-tight mt-0.5">
+        {place?.href ? <Link href={place.href} onClick={e => e.stopPropagation()}>{badge}</Link> : badge}
         注文{f.qty}・発注{f.ordered}・入荷{f.received}・在庫{f.stock}
         {f.flags.map(x => <span key={x} className="ml-1 text-red-600 font-bold">⚠{x}</span>)}
       </div>
@@ -1511,7 +1528,7 @@ function AdminOrdersPage() {
                                                   {enough ? "OK" : `0`}
                                                 </span>
                                               </td>
-                                              <td className="px-1 py-0.5 whitespace-nowrap">{it.product_name || "(不明)"}{it.lot_number && <span className="ml-1 text-sky-700">LOT:{it.lot_number}</span>}{it.note && <span className="ml-1 text-amber-700">※{it.note}</span>}{p?.manufacturer && <span className="text-gray-400 ml-1">［{p.manufacturer}］</span>}<ManagedBadge location={p?.location} />{flowTag(it, o.status)}</td>
+                                              <td className="px-1 py-0.5 whitespace-nowrap">{it.product_name || "(不明)"}{it.lot_number && <span className="ml-1 text-sky-700">LOT:{it.lot_number}</span>}{it.note && <span className="ml-1 text-amber-700">※{it.note}</span>}{p?.manufacturer && <span className="text-gray-400 ml-1">［{p.manufacturer}］</span>}<ManagedBadge location={p?.location} />{flowTag(it, o)}</td>
                                               <td className="px-1 py-0.5 text-right tabular-nums">{canEditQty(o, it) ? <InlineNumber label="数量" value={qty} min={1} onSave={v => saveLine(o, it, { quantity: v })} /> : qty}</td>
                                               <td className="px-1 py-0.5 text-right tabular-nums text-gray-500">{fmtYen(cost)}</td>
                                               <td className="px-1 py-0.5 text-right tabular-nums text-gray-500">{fmtYen(listPrice)}</td>
@@ -1752,7 +1769,7 @@ function AdminOrdersPage() {
                                         {enough ? "OK" : `0`}
                                       </span>
                                     </td>
-                                    <td className="px-1 py-0.5 whitespace-nowrap">{it.product_name || "(不明)"}{it.lot_number && <span className="ml-1 text-sky-700">LOT:{it.lot_number}</span>}{it.note && <span className="ml-1 text-amber-700">※{it.note}</span>}{p?.manufacturer && <span className="text-gray-400 ml-1">［{p.manufacturer}］</span>}<ManagedBadge location={p?.location} />{flowTag(it, o.status)}</td>
+                                    <td className="px-1 py-0.5 whitespace-nowrap">{it.product_name || "(不明)"}{it.lot_number && <span className="ml-1 text-sky-700">LOT:{it.lot_number}</span>}{it.note && <span className="ml-1 text-amber-700">※{it.note}</span>}{p?.manufacturer && <span className="text-gray-400 ml-1">［{p.manufacturer}］</span>}<ManagedBadge location={p?.location} />{flowTag(it, o)}</td>
                                     <td className="px-1 py-0.5 text-right tabular-nums">{canEditQty(o, it) ? <InlineNumber label="数量" value={qty} min={1} onSave={v => saveLine(o, it, { quantity: v })} /> : qty}</td>
                                     <td className="px-1 py-0.5 text-right tabular-nums text-gray-500">{fmtYen(cost)}</td>
                                     <td className="px-1 py-0.5 text-right tabular-nums text-gray-500">{fmtYen(listPrice)}</td>
