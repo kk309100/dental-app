@@ -28,6 +28,7 @@ export default function InlineNumber({ value, min, onSave, label }: { value: num
         if (e.key === "Escape") { cancelled.current = true; e.currentTarget.blur() }
       }}
       onBlur={commit}
-      className="w-20 px-1 py-0.5 border border-gray-200 rounded text-right tabular-nums bg-white hover:border-blue-400 disabled:opacity-50" />
+      style={{ width: 64, minWidth: 0, minHeight: 0, padding: "2px 4px" }}
+      className="border border-gray-200 rounded text-right tabular-nums bg-white hover:border-blue-400 disabled:opacity-50" />
   )
 }
