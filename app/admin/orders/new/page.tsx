@@ -463,8 +463,15 @@ function NewOrderPage() {
   }
 
   // この医院の、商品ごとの前回の単価（価格の記憶が無い商品に使う）
-  const lastPriceById = useMemo(() => new Map(productHistory.filter(h => h.product_id && h.last_price > 0).map(h => [h.product_id!, h.last_price])), [productHistory])
-  const rememberedPrice = (productId: string) => clinicPriceMap.get(clinicPriceKey(clinicId, productId)) ?? lastPriceById.get(productId)
+  const lastPriceById = useMemo(() => new Map(productHistory.filter(h => h.product_id && h.last_price > 0).map(h => [h.product_id!, h])), [productHistory])
+  // 記憶された価格と、前回の注文の単価の、新しい方を使う
+  const updatedAtByKey = useMemo(() => new Map(clinicPrices.map(c => [clinicPriceKey(c.clinic_id, c.product_id), c.updated_at || ""])), [clinicPrices])
+  const rememberedPrice = (productId: string) => {
+    const key = clinicPriceKey(clinicId, productId)
+    const saved = clinicPriceMap.get(key), last = lastPriceById.get(productId)
+    if (last && (saved === undefined || Date.parse(last.last_ordered_at) > Date.parse(updatedAtByKey.get(key) || "1970-01-01"))) return last.last_price
+    return saved
+  }
 
   // 候補は、この医院が前に注文した商品を先に出す
   const orderedIds = useMemo(() => new Set(productHistory.map(h => h.product_id).filter(Boolean)), [productHistory])
@@ -571,7 +578,7 @@ function NewOrderPage() {
 
   function addProductFromHistory(h: ProductHistory) {
     const clinicPrice = clinicId && h.product_id ? clinicPriceMap.get(clinicPriceKey(clinicId, h.product_id)) : undefined
-    const price = clinicPrice !== undefined ? clinicPrice : h.last_price
+    const price = (h.product_id ? rememberedPrice(h.product_id) : clinicPrice) ?? h.last_price
     const emptyIdx = rows.findIndex(r => !r.product_name)
     const patch: Partial<Row> = { product_id: h.product_id, product_name: h.product_name, price, quantity: 1 }
     if (emptyIdx >= 0) updateRow(emptyIdx, patch)
