@@ -46,6 +46,14 @@ export function PendingPrices({ onConfirmed }: { onConfirmed: () => void }) {
     await supabase.from("orders").update({ total_price: total(item.order_id, next) }).eq("id", item.order_id)
   }
 
+  // 仕入れ値は、商品の原価として保存する（過去の仕入れの記録は、変えない）
+  async function saveCost(productId: string, cost: number) {
+    if (!(cost >= 0) || cost === (costs.get(productId) || 0)) return
+    const { error } = await supabase.from("products").update({ cost }).eq("id", productId)
+    if (error) { alert("仕入れ値を保存できませんでした: " + error.message); return }
+    setCosts(prev => new Map(prev).set(productId, cost))
+  }
+
   async function confirmClinic(clinicId: string) {
     if (busy) return
     setBusy(true)
@@ -95,10 +103,17 @@ export function PendingPrices({ onConfirmed }: { onConfirmed: () => void }) {
                   return (
                   <div key={i.id} className="flex items-center gap-2 flex-wrap">
                     <span className="flex-1 min-w-[180px] text-sm font-bold">{i.product_name}　×{i.quantity}</span>
-                    <span className="text-sm text-gray-600 tabular-nums">仕入 {cost > 0 ? fmtYen(cost) : "—"}</span>
+                    <span className="text-xs text-gray-500">仕入</span>
+                    {i.product_id ? (
+                      <input key={`cost-${i.id}-${cost}`} type="number" inputMode="numeric" min={0} defaultValue={cost} aria-label="仕入れ値"
+                        onBlur={e => e.target.value !== "" && saveCost(i.product_id!, Number(e.target.value))}
+                        onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur() }}
+                        className="w-24 rounded border border-gray-300 px-2 py-1 text-right" />
+                    ) : <span className="w-24 text-right text-sm text-gray-400">—</span>}
                     <span className="text-xs text-gray-500">単価</span>
                     <input type="number" inputMode="numeric" min={0} defaultValue={Number(i.price || 0)}
                       onBlur={e => savePrice(cid, i, Number(e.target.value))}
+                      onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur() }}
                       className={"w-28 rounded border px-2 py-1 text-right " + (Number(i.price) ? "border-gray-300" : "border-red-400 bg-yellow-100")} />
                     <span className="w-24 text-right text-sm tabular-nums">{fmtYen(Number(i.price || 0) * Number(i.quantity || 0))}</span>
                     <span className={"w-20 text-right text-xs tabular-nums " + (rate !== null && rate < 0 ? "text-red-600 font-bold" : "text-gray-500")}>{rate === null ? "" : `粗利 ${rate}%`}</span>
